@@ -10,6 +10,7 @@ function NAV:ShowOriginalGearHunter()
   GH:FitWindowToScreen()
   GH:ScanEquipped()
   GH:Refresh()
+  if GH.AutoScanJournalOnce then GH:AutoScanJournalOnce() end
   return true
 end
 
@@ -27,6 +28,23 @@ function GH:ShowTab(tab)
   if not self.frame:IsShown() then NAV:ShowOriginalGearHunter() end
   if self.SetTab then self:SetTab(tab or "Character") end
   if tab=="Weekly Farm" and self.RequestWeeklyFarmData then self:RequestWeeklyFarmData() end
+  self:AutoScanJournalOnce()
+end
+
+-- Upgrade lists are built from the Encounter Journal scan, so start it the
+-- first time Gear Hunter opens instead of showing empty lists until the
+-- player presses SCAN JOURNAL.
+function GH:AutoScanJournalOnce()
+  if self.scanRunning or self.firstScanStarted or self.gearCatalogRunning then return end
+  if not self.StartJournalScan then return end
+  if self.items and #self.items>0 then return end
+  if InCombatLockdown and InCombatLockdown() then return end
+  self.firstScanStarted=true
+  if C_Timer and C_Timer.After then
+    C_Timer.After(0.2,function() if not GH.scanRunning then GH:StartJournalScan() end end)
+  else
+    self:StartJournalScan()
+  end
 end
 
 function GH:Toggle()

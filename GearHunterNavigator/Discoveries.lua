@@ -8,9 +8,17 @@ end
 local zoneAliases={azuremystisland="azuremystisle",bloodmystisland="bloodmystisle"}
 local function rareDataFor(mapID,name)
   local data=GHN.WorldRareLocations
-  if type(data)~="table" then return nil end
+  local byMap=GHN.WorldRareLocationsByMap
   local key=zoneKey(name)
-  return data[mapID] or data[tostring(mapID)] or (key and (data[key] or data[zoneAliases[key]]))
+  local older=type(data)=="table" and (data[mapID] or data[tostring(mapID)] or (key and (data[key] or data[zoneAliases[key]]))) or nil
+  local newer=type(byMap)=="table" and byMap[mapID] or nil
+  if not newer then return older end
+  if not older then return newer end
+  -- Both sources know this zone: combine them (duplicates are removed later).
+  local merged={}
+  for _,r in ipairs(older) do merged[#merged+1]=r end
+  for _,r in ipairs(newer) do merged[#merged+1]=r end
+  return merged
 end
 function GHN:CurrentDiscoveryMapID()
   if not (C_Map and C_Map.GetBestMapForUnit) then return nil end

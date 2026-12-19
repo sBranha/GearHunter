@@ -89,7 +89,7 @@ function GH:BuildSmartPicks()
     local mode=self.smartMode or "Balanced"
     for _,rec in ipairs(pool) do
         if type(rec)=="table" and number(rec.level) and type(rec.itemID)=="number" and
-            (rec.fromBag or rec.sourceVerified) and sourceFilterMatches(rec,self.smartSourceFilter) then
+            (rec.fromBag or rec.sourceVerified) and not rec.lockedOut and sourceFilterMatches(rec,self.smartSourceFilter) then
             local gain=self:Gain(rec)
             local slot=self:EffectiveSlot(rec)
             if number(gain) and gain>=1 and slot then

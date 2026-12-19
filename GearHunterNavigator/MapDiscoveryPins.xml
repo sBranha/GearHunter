@@ -6,11 +6,11 @@
   <Frame name="GHNDiscoveryPinTemplate" mixin="GHNDiscoveryPinMixin" virtual="true" enableMouse="true">
     <Size x="22" y="22"/>
     <Layers><Layer level="ARTWORK"><Texture parentKey="Icon" setAllPoints="true"/></Layer></Layers>
+    <!-- 0.5.7: no OnEnter/OnLeave/OnMouseUp scripts here. Blizzard's map canvas
+         asserts that pins have none (the MAP_PINS error); it calls
+         OnMouseEnter/OnMouseLeave/OnMouseClickAction on the pin itself. -->
     <Scripts>
       <OnLoad method="OnLoad"/>
-      <OnEnter method="OnMouseEnter"/>
-      <OnLeave method="OnMouseLeave"/>
-      <OnMouseUp method="OnMouseUp"/>
     </Scripts>
   </Frame>
 </Ui>

@@ -225,22 +225,32 @@ function GH:DrawVisibleRows()
             local descr=(rec.instance or "Unknown source").."  |  "..self:DescribeDifficulty(rec.difficulty,rec.raid,rec)
             if self.tab=="My Gear" then
                 local info=rec.upgrade
-                descr=info and info.maxItemLevel and ("Maximum possible iLvl "..info.maxItemLevel..
-                    (info.track and ("  |  "..info.track) or "")) or "Upgrade track unavailable"
+                if info and info.maxItemLevel then
+                    descr="Maximum possible iLvl "..info.maxItemLevel..(info.track and ("  |  "..info.track) or "")
+                elseif info and info.current and info.max then
+                    descr=(info.track and (info.track.." ") or "Upgrade ").."rank "..info.current.." / "..info.max
+                else descr="Upgrade track unavailable" end
             elseif self.tab=="Upgrade Route" then
                 descr=(rec.instance or "Unknown source").."  |  "..(self.routeCounts[rec.instance or ""] or 1).." targets here"
             end
             if self.tab~="My Gear" and self.tab~="Progress" and rec.requiredLevel then
                 descr=descr.."  |  Required Lv "..rec.requiredLevel
             end
+            if rec.lockedOut then descr=descr.."  |  KILLED THIS WEEK - locked until reset" end
             if rec.fromBag then descr="IN YOUR BAGS - ready to inspect"
-            elseif not rec.sourceVerified then descr="UNVERIFIED SOURCE - rescan or re-track" end
+            elseif not rec.sourceVerified and self.tab~="My Gear" then descr="UNVERIFIED SOURCE - rescan or re-track" end
             r.desc:SetText(descr)
             local gain=self:Gain(rec)
             if self.tab=="My Gear" then
                 local max=rec.upgrade and rec.upgrade.maxItemLevel
                 local available=max and rec.level and max>rec.level and max-rec.level or 0
-                r.gain:SetText(available>0 and ("UP TO +"..available) or "iLvl "..tostring(rec.level or "?"))
+                local u=rec.upgrade
+                local ranks=u and u.current and u.max and u.max-u.current or 0
+                if available<=0 and ranks>0 then
+                    r.gain:SetText(ranks..(ranks==1 and " RANK LEFT" or " RANKS LEFT"));available=ranks
+                else
+                    r.gain:SetText(available>0 and ("UP TO +"..available) or "iLvl "..tostring(rec.level or "?"))
+                end
                 r.gain:SetTextColor(available>0 and 0.3 or 0.75,available>0 and 0.95 or 0.75,0.3)
             elseif self.tab=="Progress" then
                 r.gain:SetText(rec.acquired and "ACQUIRED" or "TRACKING")
@@ -446,7 +456,7 @@ function GH:Refresh()
     end
     self.listTitle:SetText(self.tab=="Progress" and "TRACKED GEAR" or
         self.tab=="Best in Slot" and "HIGHEST KNOWN ITEM LEVEL" or
-        self.tab=="What to Farm" and "BEST TARGET PER SLOT" or
+        self.tab=="What to Farm" and "EASIEST UPGRADE PER SLOT" or
         self.tab=="Tonight" and "LEVELING / TONIGHT GUIDE" or
         self.tab=="My Gear" and "YOUR EQUIPPED GEAR / UPGRADE CAPS" or
         self.tab=="Character" and "CLICK YOUR EQUIPMENT FOR UPGRADES" or
@@ -712,7 +722,9 @@ function GH:CreateUI()
     self.listCount=label(mid,"0 results",759,-17,"normal",T.grey,140,"RIGHT")
     self.scroll=CreateFrame("ScrollFrame",nil,mid,"UIPanelScrollFrameTemplate")
     self.scroll:SetPoint("TOPLEFT",mid,"TOPLEFT",15,-114)
-    self.scroll:SetPoint("BOTTOMRIGHT",mid,"BOTTOMRIGHT",-31,12)
+    -- The scan toolbar sits over the bottom 38px of this panel, so stop the
+    -- list above it instead of drawing the last row underneath the toolbar.
+    self.scroll:SetPoint("BOTTOMRIGHT",mid,"BOTTOMRIGHT",-31,50)
     self.scrollChild=CreateFrame("Frame",nil,self.scroll)
     self.scrollChild:SetWidth(854);self.scrollChild:SetHeight(1)
     self.scroll:SetScrollChild(self.scrollChild)

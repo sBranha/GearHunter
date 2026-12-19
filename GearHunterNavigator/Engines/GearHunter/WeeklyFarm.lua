@@ -327,8 +327,46 @@ function GH:CreateWeeklyFarmPanel(parent)
 end
 local watcher=CreateFrame("Frame")
 watcher:RegisterEvent("UPDATE_INSTANCE_INFO")
-watcher:SetScript("OnEvent",function()
+watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+watcher:RegisterEvent("BOSS_KILL")
+watcher:SetScript("OnEvent",function(_,event)
+    if event~="UPDATE_INSTANCE_INFO" then
+        if type(RequestRaidInfo)=="function" then pcall(RequestRaidInfo) end
+        return
+    end
+    -- Keep the boss-kill index current so upgrade lists can skip loot that
+    -- is locked until the weekly reset.
+    GH:ReadWeeklyFarmData()
+    GH:BuildLockoutIndex()
+    if GH.frame and GH.frame:IsShown() and GH.Refresh then GH:Refresh() end
     if not GH.weeklyUI or not GH.weeklyUI.panel:IsShown() then return end
     GH.weeklyFarmWaiting=false
     GH:RefreshWeeklyFarm()
 end)
+
+-- instance+difficulty -> set of killed boss names (normalized).
+function GH:BuildLockoutIndex()
+    local index={}
+    for _,save in ipairs(self.weeklyFarmSaves or {}) do
+        if not save.isWorldBoss and save.difficulty then
+            local key=normalized(save.name)..":"..tostring(save.difficulty)
+            local killed=index[key] or {}
+            for _,e in ipairs(save.encounters or {}) do
+                if e.killed then killed[normalized(e.name)]=true end
+            end
+            index[key]=killed
+        end
+    end
+    self.lockoutIndex=index
+    return index
+end
+-- True when this character already killed the boss that drops rec at rec's
+-- difficulty this week. Mythic+ chests and bag items are never locked.
+function GH:IsLockedOut(rec)
+    if type(rec)~="table" or rec.mythicPlus or rec.fromBag or not rec.instance or not rec.difficulty then return false end
+    local index=self.lockoutIndex or self:BuildLockoutIndex()
+    local killed=index[normalized(rec.instance)..":"..tostring(rec.difficulty)]
+    if not killed then return false end
+    if rec.encounter then return killed[normalized(rec.encounter)]==true end
+    return false
+end

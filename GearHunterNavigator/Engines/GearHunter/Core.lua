@@ -7,7 +7,7 @@ local addonName, NAV = ...
 local GH = NAV.GearEngine or {}
 NAV.GearEngine = GH
 -- Shows the installed Navigator release (the TOC version), not an old engine number.
-GH.version = NAV.version or "0.5.6"
+GH.version = NAV.version or "0.5.7"
 GH.items = {}
 GH.equipped = {}
 GH.slotDefs = {
@@ -297,6 +297,11 @@ function GH:ScanEquipped()
                     max= safeNumber(info.maxLevel),
                     maxItemLevel= safeNumber(info.maxItemLevel),
                     track=type(info.trackString)=="string" and info.trackString or nil}
+                -- Some clients return 0 for maxItemLevel; that is "unknown", not a cap.
+                if upgrade.maxItemLevel and (upgrade.maxItemLevel<=0
+                    or upgrade.maxItemLevel<((level and level>0) and level or 0)) then
+                    upgrade.maxItemLevel=nil
+                end
             end
         end
         self.equipped[id] = {link=link, itemID=itemID, icon=icon, level=level or 0,

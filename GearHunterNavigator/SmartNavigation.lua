@@ -55,8 +55,9 @@ local function mountGoal(self)
   local profile = self:Profile()
   local id = (profile and profile.activeMountID) or self.db.mountID
   if not (id and C_MountJournal and C_MountJournal.GetMountInfoByID) then return nil end
-  local ok, name, _, icon, _, _, sourceType, _, _, _, _, collected = pcall(C_MountJournal.GetMountInfoByID, id)
+  local ok, name, _, icon, _, _, sourceType, _, _, hideOnChar, _, collected = pcall(C_MountJournal.GetMountInfoByID, id)
   if not ok or not name or collected == true then return nil end
+  if self.IsPlaceholderMount and self:IsPlaceholderMount(name, hideOnChar) then return nil end
   local source, description
   if C_MountJournal.GetMountInfoExtraByID then
     local good, _, desc, src = pcall(C_MountJournal.GetMountInfoExtraByID, id)

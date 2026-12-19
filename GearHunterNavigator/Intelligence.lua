@@ -225,8 +225,8 @@ function GHN:GetSmartRecommendation()
   local name
   local owned=false
   if id and C_MountJournal and C_MountJournal.GetMountInfoByID then
-    local ok, n, _,_,_,_,_,_,_,_,_,o=pcall(C_MountJournal.GetMountInfoByID,id)
-    if ok then name=n; owned=o==true end
+    local ok, n, _,_,_,_,_,_,_,hide,_,o=pcall(C_MountJournal.GetMountInfoByID,id)
+    if ok and not self:IsPlaceholderMount(n,hide) then name=n; owned=o==true end
   end
   local journalMount
   if id and name then

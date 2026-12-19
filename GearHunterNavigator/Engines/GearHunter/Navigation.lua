@@ -41,6 +41,7 @@ end
 -- Base methods from MapCanvasPinMixin are copied in by EnsureSourceMapProvider,
 -- because Blizzard's map canvas may not be loaded when this file runs.
 _G.GearHunterSourceMapPinMixin = _G.GearHunterSourceMapPinMixin or {}
+function GearHunterSourceMapPinMixin:DisableInheritedMotionScriptsWarning() return true end
 function GearHunterSourceMapPinMixin:OnLoad()
     if MapCanvasPinMixin and MapCanvasPinMixin.OnLoad then MapCanvasPinMixin.OnLoad(self) end
     if self.UseFrameLevelType then self:UseFrameLevelType("PIN_FRAME_LEVEL_TOPMOST") end

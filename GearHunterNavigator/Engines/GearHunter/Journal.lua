@@ -273,6 +273,18 @@ local function stronger(a,b)
     if a.raid and not b.raid then return true end
     return false
 end
+local effort
+-- Rough effort to obtain: lower is easier. Category estimate only.
+local raidEffort={[17]=1,[14]=2,[15]=3,[16]=5}
+function effort(rec)
+    if rec.fromBag then return 0 end
+    if rec.raid then return raidEffort[rec.difficulty] or 3 end
+    if rec.mythicPlus then
+        local k=rec.keystoneLevel or 10
+        return k<=5 and 2 or k<=10 and 3 or 4
+    end
+    return 1
+end
 function GH:GetVisibleItems(tab,slotID,allSources)
     local result={}
     if tab=="My Gear" then
@@ -294,6 +306,21 @@ function GH:GetVisibleItems(tab,slotID,allSources)
             for _,rec in ipairs(self.bagUpgrades or {}) do pool[#pool+1]=rec end
         end
         for _,rec in ipairs(pool) do
+            -- The item level read during the scan can be the uncached base
+            -- level. Re-read it from the link once WoW has the item data so the
+            -- gain matches the item's tooltip.
+            if not rec.mythicPlus and not rec.fromBag and type(rec.link)=="string"
+                and rec.link:find("|H") and not rec.levelConfirmed
+                and C_Item and C_Item.GetDetailedItemLevelInfo then
+                local ok,n=pcall(C_Item.GetDetailedItemLevelInfo,rec.link)
+                n=ok and GH.SafeNumber(n) or nil
+                if n and n>0 then
+                    rec.level=n
+                    if not C_Item.IsItemDataCachedByID or C_Item.IsItemDataCachedByID(rec.itemID) then
+                        rec.levelConfirmed=true
+                    end
+                end
+            end
             local effective=self:EffectiveSlot(rec)
             local isSelected=not slotID or slotID==0 or effective==slotID
                 or (rec.filter==12 and (slotID==11 or slotID==12))
@@ -325,11 +352,19 @@ function GH:GetVisibleItems(tab,slotID,allSources)
                 candidate.compareSlot=slotID
             end
             if allSources then permitted=true end
+            -- Weekly lockouts: farming tabs skip bosses already killed this
+            -- week; other lists keep the item but flag it.
+            local locked=self.IsLockedOut and self:IsLockedOut(rec) or false
+            if locked then
+                if candidate==rec then candidate={};for k,v in pairs(rec) do candidate[k]=v end end
+                candidate.lockedOut=true
+                if tab=="Tonight" or tab=="What to Farm" or tab=="Upgrade Route" then permitted=false end
+            end
             local gain=self:Gain(candidate)
             if isSelected and permitted and self:CanShowForLevel(candidate) and gain and gain>=1 then result[#result+1]=candidate end
         end
     end
-    if tab=="What to Farm" or tab=="Best in Slot" or tab=="Upgrade Route" or tab=="Tonight" then
+    if tab=="Best in Slot" or tab=="Tonight" then
         -- One strongest target per equipped slot (never a fabricated DPS ranking).
         local best={}
         for _,rec in ipairs(result) do
@@ -338,6 +373,29 @@ function GH:GetVisibleItems(tab,slotID,allSources)
         end
         result={}
         for _,rec in pairs(best) do result[#result+1]=rec end
+    elseif tab=="What to Farm" then
+        -- Easiest real upgrade per slot: the lowest-effort source that still
+        -- improves the slot, so this tab differs from Best in Slot.
+        local best={}
+        for _,rec in ipairs(result) do
+            local slot=self:EffectiveSlot(rec)
+            if slot then
+                local cur=best[slot]
+                local e,ce=effort(rec),cur and effort(cur)
+                if not cur or e<ce or (e==ce and stronger(rec,cur)) then best[slot]=rec end
+            end
+        end
+        result={}
+        for _,rec in pairs(best) do result[#result+1]=rec end
+    end
+    local routeCounts
+    if tab=="Upgrade Route" then
+        -- Every upgrade, grouped by destination; busiest destinations first.
+        routeCounts={}
+        for _,rec in ipairs(result) do
+            local k=rec.instance or ""
+            routeCounts[k]=(routeCounts[k] or 0)+1
+        end
     end
     table.sort(result,function(a,b)
         if tab=="Progress" then
@@ -346,7 +404,15 @@ function GH:GetVisibleItems(tab,slotID,allSources)
         end
         if tab=="Upgrade Route" then
             local an,bn=tostring(a.instance or ""),tostring(b.instance or "")
-            if an~=bn then return an<bn end
+            if an~=bn then
+                local ac,bc=routeCounts[an] or 0,routeCounts[bn] or 0
+                if ac~=bc then return ac>bc end
+                return an<bn
+            end
+        end
+        if tab=="What to Farm" then
+            local ae,be=effort(a),effort(b)
+            if ae~=be then return ae<be end
         end
         if tab=="Upgrades" then
             local as,bs=self:EffectiveSlot(a) or 999,self:EffectiveSlot(b) or 999
