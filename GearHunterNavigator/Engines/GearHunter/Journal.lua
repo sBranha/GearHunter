@@ -348,6 +348,14 @@ function GH:GetVisibleItems(tab,slotID,allSources)
                 candidate.compareSlot=slotID
             end
             if allSources then permitted=true end
+            -- Weekly lockouts: farming tabs skip bosses already killed this
+            -- week; other lists keep the item but flag it.
+            local locked=self.IsLockedOut and self:IsLockedOut(rec) or false
+            if locked then
+                if candidate==rec then candidate={};for k,v in pairs(rec) do candidate[k]=v end end
+                candidate.lockedOut=true
+                if tab=="Tonight" or tab=="What to Farm" or tab=="Upgrade Route" then permitted=false end
+            end
             local gain=self:Gain(candidate)
             if isSelected and permitted and self:CanShowForLevel(candidate) and gain and gain>=1 then result[#result+1]=candidate end
         end

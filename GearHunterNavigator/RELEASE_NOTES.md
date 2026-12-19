@@ -15,6 +15,12 @@ Fixes from an in-game test on a level 90 Vengeance Demon Hunter.
 - Gear Search shows the difficulty of each result.
 - The bottom list row is no longer covered by the scan bar.
 
+New:
+- Quests: "I'M STUCK - SHOW ME WHERE" tracks the quest and drops a map pin with the on-screen arrow at the objective (or Blizzard's next routing point when it's on another continent), and opens the map there.
+- Mounts: SET WAYPOINT now pins the dungeon/raid entrance or zone named in the Mount Journal when no exact coordinates are known.
+- Weekly lockouts: bosses you already killed this week are marked "KILLED THIS WEEK" and skipped on Smart Picks, Tonight, What to Farm and Upgrade Route until reset.
+- Rares for every expansion: about 4,900 rare spawn points across 150 zones (Classic through Midnight) now show on the world map and the Map page, including Legion, Shadowlands, Draenor and the new Quel'Thalas zones.
+
 # Gear Hunter Navigator v0.5.5
 
 - Improved achievement loading with guarded WoW API calls.

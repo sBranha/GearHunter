@@ -6,9 +6,11 @@
 ## SavedVariables: GearHunterNavigatorDB
 ## IconTexture: Interface\AddOns\GearHunterNavigator\Art\UIIcons\map.tga
 Core.lua
+Pins.lua
 Data/CuratedLocations.lua
 Data/ExpandedLocations.lua
 Data/WorldwideRares.lua
+Data/AllRares.lua
 Guides.lua
 LevelingGuide.lua
 MountSources.lua

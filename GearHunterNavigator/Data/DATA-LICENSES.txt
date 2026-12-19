@@ -65,3 +65,10 @@ Data source: MIT-licensed AllTheThings project (specific outdoor-zone Rares.lua 
 Some locations are historic, phased, or subject to patch changes.
 Do not mistake a documented possible spawn point for an enemy that is currently spawned.
 Real in-client testing and full-world audit remain pending.
+
+
+Gear Hunter Navigator v0.5.7 Data/AllRares.lua:
+Rare spawn coordinates for every expansion, extracted from AllTheThings
+(https://github.com/ATTWoWAddon/AllTheThings), .contrib/.db/standard/02 - Outdoor Zones,
+under the MIT License reproduced above. Copyright (c) AllTheThings WoW Addon contributors.
+Coordinates are known possible spawn points, not live detection.

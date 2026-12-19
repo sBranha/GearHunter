@@ -233,6 +233,7 @@ function GH:DrawVisibleRows()
             if self.tab~="My Gear" and self.tab~="Progress" and rec.requiredLevel then
                 descr=descr.."  |  Required Lv "..rec.requiredLevel
             end
+            if rec.lockedOut then descr=descr.."  |  KILLED THIS WEEK - locked until reset" end
             if rec.fromBag then descr="IN YOUR BAGS - ready to inspect"
             elseif not rec.sourceVerified and self.tab~="My Gear" then descr="UNVERIFIED SOURCE - rescan or re-track" end
             r.desc:SetText(descr)
