@@ -18,6 +18,9 @@ Built on v0.5.6. Fixes from an in-game test on a level 90 Vengeance Demon Hunter
 - The bottom list row is no longer covered by the scan bar.
 
 New:
+- Live rare alerts: when a rare (or treasure) is actually up near you, Navigator shows an on-screen warning and a chat line with its location, plays a sound, and marks its map pin LIVE. Type /ghrare to drop a map pin with the arrow on it. /ghrare off turns alerts off; /ghrare treasure toggles treasure alerts.
+- Dungeons & Raids page: lists this expansion's dungeons and raids with your lockouts this week and the bosses you've killed; search to find any instance from every expansion. SHOW ENTRANCE ON MAP pins the entrance; ADVENTURE GUIDE opens its loot.
+- Tonight explains when Mythic+ rewards at your planned key are not an upgrade (for example +6 keys give iLvl 305), instead of showing nothing.
 - Quests: "I'M STUCK - SHOW ME WHERE" tracks the quest and drops a map pin with the on-screen arrow at the objective (or Blizzard's next routing point when it's on another continent), and opens the map there.
 - Mounts: SET WAYPOINT now pins the dungeon/raid entrance or zone named in the Mount Journal when no exact coordinates are known.
 - Weekly lockouts: bosses you already killed this week are marked "KILLED THIS WEEK" and skipped on Smart Picks, Tonight, What to Farm and Upgrade Route until reset.

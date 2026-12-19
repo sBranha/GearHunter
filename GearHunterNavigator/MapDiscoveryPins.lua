@@ -49,8 +49,16 @@ function GHNDiscoveryPinMixin:OnAcquired(record)
  self.Icon:SetTexture(NAV:DiscoveryIcon(record.category))
  local visited=NAV:DiscoveryVisited(record)
  self.Icon:SetVertexColor(visited and .55 or 1,visited and .55 or 1,visited and .55 or 1,visited and .65 or 1)
- self.caption:SetText(record.category=="Rare" and record.name or "")
- self.caption:SetShown(record.category=="Rare")
+ local live=NAV.IsDiscoveryLive and NAV:IsDiscoveryLive(record)
+ if live then
+   -- Spotted live in the last few minutes: full colour, green LIVE label.
+   self.Icon:SetVertexColor(1,1,1,1)
+   self.caption:SetText("|cff33ff66LIVE|r "..record.name)
+   self.caption:SetShown(true)
+ else
+   self.caption:SetText(record.category=="Rare" and record.name or "")
+   self.caption:SetShown(record.category=="Rare")
+ end
 end
 function GHNDiscoveryPinMixin:OnMouseEnter()
  if not (self.record and GameTooltip) then return end

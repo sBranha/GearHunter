@@ -169,3 +169,111 @@ function GHN:TrackActiveQuest(id)
  end
  return false,"Quest tracking is unavailable on this client. Open the WoW Quest Log."
 end
+
+-- ------------------------------------------------------------ Dungeons & Raids --
+-- Current-expansion dungeons and raids from the Encounter Journal (all
+-- expansions when searching), with this character's lockouts for the week.
+local function norm(s) return type(s)=="string" and s:lower():gsub("[^%w]","") or "" end
+local function plain(v)
+ if v==nil or (issecretvalue and issecretvalue(v)) then return nil end
+ return v
+end
+function GHN:JournalBusy()
+ local engine=self.GearEngine
+ return (engine and engine.scanRunning) or (self.journalJob and self.journalJob.busy) or false
+end
+local function readLockouts()
+ local saves={}
+ local n=read(GetNumSavedInstances) or 0
+ for i=1,math.min(n,200) do
+   local name,_,reset,_,locked,_,_,isRaid,_,diffName,numEnc,progress=read(GetSavedInstanceInfo,i)
+   name=plain(name)
+   if type(name)=="string" and locked then
+     local key=norm(name)
+     saves[key]=saves[key] or {}
+     local killed={}
+     for j=1,math.min(tonumber(numEnc) or 0,40) do
+       local boss,_,dead=read(GetSavedInstanceEncounterInfo,i,j)
+       if plain(boss) and dead then killed[#killed+1]=boss end
+     end
+     table.insert(saves[key],{difficulty=plain(diffName) or "?",progress=tonumber(progress) or 0,
+       total=tonumber(numEnc) or 0,reset=tonumber(reset) or 0,killed=killed})
+   end
+ end
+ return saves
+end
+function GHN:ReadInstances(search)
+ if not (EJ_GetNumTiers and EJ_SelectTier and EJ_GetInstanceByIndex) then
+   if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn,"Blizzard_EncounterJournal") end
+ end
+ if not (EJ_GetNumTiers and EJ_SelectTier and EJ_GetInstanceByIndex) then
+   return {},"The Adventure Guide is not available on this client."
+ end
+ local allTiers=search~=nil and search~=""
+ local cacheKey=allTiers and "all" or "current"
+ self.instanceCache=self.instanceCache or {}
+ local list=self.instanceCache[cacheKey]
+ if not list then
+   if self:JournalBusy() then return {},"A journal scan is running. This list fills in when it finishes." end
+   list={}
+   local old=read(EJ_GetCurrentTier)
+   local last=read(EJ_GetNumTiers) or 0
+   local first=allTiers and 1 or last
+   for tier=last,first,-1 do
+     do
+       read(EJ_SelectTier,tier)
+       local tierName=read(EJ_GetTierInfo,tier)
+       for _,isRaid in ipairs({true,false}) do
+         for i=1,120 do
+           local id,name,desc,_,button,_,_,areaMap=read(EJ_GetInstanceByIndex,i,isRaid)
+           if not id then break end
+           list[#list+1]={id=id,name=name or ("Instance "..id),raid=isRaid,description=desc or "",
+             icon=button,dungeonAreaMapID=areaMap,tier=tier,tierName=tierName or ""}
+         end
+       end
+     end
+   end
+   if old then read(EJ_SelectTier,old) end
+   self.instanceCache[cacheKey]=list
+ end
+ local saves=readLockouts()
+ local results={}
+ for _,inst in ipairs(list) do
+   if matches(inst.name,search) or matches(inst.tierName,search) then
+     inst.saves=saves[norm(inst.name)]
+     results[#results+1]=inst
+   end
+ end
+ return results,nil
+end
+function GHN:InstanceBosses(inst)
+ if not inst or self:JournalBusy() then return nil end
+ if inst.bosses then return inst.bosses end
+ local old=read(EJ_GetCurrentTier)
+ if inst.tier then read(EJ_SelectTier,inst.tier) end
+ read(EJ_SelectInstance,inst.id)
+ local bosses={}
+ for i=1,30 do
+   local name=read(EJ_GetEncounterInfoByIndex,i,inst.id)
+   if not name then break end
+   bosses[#bosses+1]=name
+ end
+ if old then read(EJ_SelectTier,old) end
+ inst.bosses=bosses
+ return bosses
+end
+function GHN:PinInstanceEntrance(inst)
+ if not inst then return false,"Choose a dungeon or raid first." end
+ local e=self.FindGearEntrance and self:FindGearEntrance({instanceID=inst.id,dungeonAreaMapID=inst.dungeonAreaMapID,instanceName=inst.name})
+ if not e then return false,"WoW has no entrance location for "..inst.name..". Open it in the Adventure Guide instead." end
+ return self:PlaceMapPin(e.mapID,e.x,e.y,inst.name.." entrance",true)
+end
+function GHN:OpenInstanceInJournal(inst)
+ if not inst then return false,"Choose a dungeon or raid first." end
+ if InCombatLockdown and InCombatLockdown() then return false,"Open the Adventure Guide after combat." end
+ if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn,"Blizzard_EncounterJournal") end
+ if self.frame and self.frame:IsShown() then self.frame:Hide() end
+ if EncounterJournal_OpenJournal then pcall(EncounterJournal_OpenJournal,nil,inst.id)
+ elseif ToggleEncounterJournal then pcall(ToggleEncounterJournal) end
+ return true,"Opened "..inst.name.." in the Adventure Guide."
+end

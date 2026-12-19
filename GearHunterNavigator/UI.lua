@@ -431,7 +431,7 @@ function GHN:Select(tab)
   end
   self.db.tab=tab
   if self.mainCenter and self.mainRight then
-    self.mainCenter:SetWidth((tab=="Character" or tab=="Gear Hunter" or tab=="Quests" or tab=="Reputation" or tab=="Collections" or tab=="Achievements") and 1102 or 716)
+    self.mainCenter:SetWidth((tab=="Character" or tab=="Gear Hunter" or tab=="Quests" or tab=="Reputation" or tab=="Collections" or tab=="Dungeons & Raids" or tab=="Achievements") and 1102 or 716)
     self.mainRight:SetShown(tab~="Character" and tab~="Gear Hunter" and tab~="Quests" and tab~="Reputation" and tab~="Collections" and tab~="Achievements")
   end
   for name,p in pairs(self.pages)do if name==tab then p:Show()else p:Hide()end end
@@ -593,6 +593,7 @@ function GHN:RenderGearUpgrades()
   -- the first time this page opens, show dungeon/raid upgrades instead of
   -- an empty list.
   if not journal and not self.gearAutoJournalTried and self.gearScan
+    and not (self.GearEngine and self.GearEngine.scanRunning)
     and #(self.gearScan.results or {})==0 and self.ScanJournalUpgrades then
     self.gearAutoJournalTried=true
     self.gearSource="journal";self.gearUpgradePage=1;self.gearSelected=nil
@@ -942,7 +943,7 @@ RefreshBody=function(self)
     end
   end)
   if self.db.tab=="Map" then self:Safe("MapHub explorer",function()self:RefreshDiscoveries()end) end
-  if self.db.tab=="Quests" or self.db.tab=="Reputation" or self.db.tab=="Collections" then
+  if self.db.tab=="Quests" or self.db.tab=="Reputation" or self.db.tab=="Collections" or self.db.tab=="Dungeons & Raids" then
     self:Safe("Quest/Reputation/Collections",function()self:RefreshProgressPage()end)
   end
   if self.db.tab=="Achievements" and self.RefreshAchievements then
@@ -1179,6 +1180,20 @@ function GHN:CreateProgressPage(tab,title,subtitle)
      elseif QuestMapFrame and QuestMapFrame.Show then QuestMapFrame:Show()
      else view.notice:SetText("Use WoW's quest-log hotkey to open your log.");if GHN.frame then GHN.frame:Show()end end
    end)
+ elseif tab=="Dungeons & Raids" then
+   Button(card,"SHOW ENTRANCE ON MAP",321,-516,331,31,function()
+     local _,msg=GHN:PinInstanceEntrance(view.selected)
+     view.instanceNote=msg;view.notice:SetText(msg or "");GHN:RefreshProgressPage()
+   end)
+   Button(card,"ADVENTURE GUIDE",674,-511,178,35,function()
+     local _,msg=GHN:OpenInstanceInJournal(view.selected)
+     view.notice:SetText(msg or "")
+   end)
+   Button(card,"REFRESH",865,-511,181,35,function()
+     GHN.instanceCache=nil
+     if type(RequestRaidInfo)=="function" then pcall(RequestRaidInfo) end
+     GHN:RefreshProgressPage()
+   end)
  elseif tab=="Reputation" then
    Button(card,"EXPAND GROUPS",674,-511,178,35,function()
      local ok,msg=GHN:ExpandReputationGroups()
@@ -1222,6 +1237,7 @@ function GHN:RefreshProgressPage()
  local collectionLearned,collectionTotal
  if tab=="Quests" then entries,info=self:ReadActiveQuests(view.search)
  elseif tab=="Reputation" then entries,info=self:ReadReputations(view.search)
+ elseif tab=="Dungeons & Raids" then entries,info=self:ReadInstances(view.search)
  else
    local learned,total,notice
    entries,learned,total,notice=self:ReadCollectionItems(view.kind,view.collectedOnly,view.search)
@@ -1255,9 +1271,13 @@ function GHN:RefreshProgressPage()
        label=(r.complete and "READY  " or "ACTIVE  ").."["..tostring(r.level or "?").."] "..r.name
      elseif tab=="Reputation" then
        label=r.name.."  |  "..r.label..(r.accountWide and " (Warband)" or "")
+     elseif tab=="Dungeons & Raids" then
+       local saved=""
+       for _,sv in ipairs(r.saves or {}) do saved=saved.."  |  "..sv.difficulty.." "..sv.progress.."/"..sv.total end
+       label=(r.raid and "RAID  " or "DUNGEON  ")..r.name..(saved~="" and saved or "  |  not saved")
      else label=(r.collected and "OWNED  " or "MISSING  ")..r.name end
      b:SetLabel(ClipLine(label,79))
-     b.icon:SetTexture(r.icon or (tab=="Quests" and BASE.."route.tga" or tab=="Reputation" and BASE.."check.tga" or BASE.."farm.tga"))
+     b.icon:SetTexture((tab~="Dungeons & Raids" and r.icon) or (tab=="Dungeons & Raids" and BASE.."shield.tga") or (tab=="Quests" and BASE.."route.tga" or tab=="Reputation" and BASE.."check.tga" or BASE.."farm.tga"))
      b:SetTone(view.selected==r and "selected" or nil);b:Show()
    else b:Hide() end
  end
@@ -1265,6 +1285,7 @@ function GHN:RefreshProgressPage()
  if not selected then
    view.detail:SetText(#entries==0 and (tab=="Quests" and "Your quest log has no matching active quests. Accept a quest and reopen this tab." or
        tab=="Reputation" and "No factions are visible for that search. Expand collapsed groups or check your Reputation tab." or
+       tab=="Dungeons & Raids" and "No dungeons or raids match. Clear the search to see this expansion, or type part of a name to search every expansion." or
        "No matching mounts or toys. Switch the collection filter, or change your Toy Box filters.") or "Select an entry.")
    return
  end
@@ -1284,6 +1305,21 @@ function GHN:RefreshProgressPage()
    else lines[#lines+1]="Quest objectives are not currently cached by WoW."
    end
    lines[#lines+1]="";lines[#lines+1]=view.questHelp or "Select HELP WITH THIS QUEST for your next objective."
+   view.detail:SetText(table.concat(lines,"\n"))
+ elseif tab=="Dungeons & Raids" then
+   local lines={selected.name,(selected.raid and "Raid" or "Dungeon").."  |  "..tostring(selected.tierName or ""),""}
+   if selected.saves and #selected.saves>0 then
+     lines[#lines+1]="YOUR LOCKOUTS THIS WEEK:"
+     for _,sv in ipairs(selected.saves) do
+       lines[#lines+1]=sv.difficulty..": "..sv.progress.."/"..sv.total.." bosses"..
+         (#sv.killed>0 and (" ("..ClipLine(table.concat(sv.killed,", "),70)..")") or "")
+     end
+   else lines[#lines+1]="Not saved this week - every boss can drop loot." end
+   local bosses=self:InstanceBosses(selected)
+   if bosses and #bosses>0 then
+     lines[#lines+1]="";lines[#lines+1]="BOSSES: "..ClipLine(table.concat(bosses,", "),260)
+   end
+   lines[#lines+1]="";lines[#lines+1]=view.instanceNote or "SHOW ENTRANCE pins the way in; ADVENTURE GUIDE shows its loot."
    view.detail:SetText(table.concat(lines,"\n"))
  elseif tab=="Reputation" then
    local lines={selected.name,"Standing: "..selected.label,
@@ -1962,13 +1998,12 @@ local function BuildNavigatorUI(self)
     {"Quests","Active Quest Guide","Your actual quest log and unfinished objectives. Track a quest or open the Blizzard log."},
     {"Reputation","Your Reputations","Reputation standings and Renown reported by your character's WoW client."},
     {"Collections","Mounts & Toys","Search owned mounts and toys. Change the display to include uncollected items."},
+    {"Dungeons & Raids","Dungeons & Raids","This expansion's dungeons and raids with your lockouts this week. Search to find any instance from every expansion."},
   }) do
     self:CreateProgressPage(entry[1],entry[2],entry[3])
   end
   if self.CreateAchievementsPage then self:CreateAchievementsPage() end
-  local placeholder={
-    ["Dungeons & Raids"]={"Raids and Dungeons","Use Gear Hunter's Boss Loot page for current encounters and known loot."},
-  }
+  local placeholder={}
   for tab,info in pairs(placeholder)do
     local card=PageCard(tab,info[1],info[2])
     Txt(card,"This section has not been populated with verified objectives yet.",24,-172,623,115,16,C.silver)

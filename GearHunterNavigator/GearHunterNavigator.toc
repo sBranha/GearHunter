@@ -8,6 +8,7 @@
 ## IconTexture: Interface\AddOns\GearHunterNavigator\Art\UIIcons\map.tga
 Core.lua
 Pins.lua
+RareAlerts.lua
 Data/CuratedLocations.lua
 Data/ExpandedLocations.lua
 Data/WorldwideRares.lua

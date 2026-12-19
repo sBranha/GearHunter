@@ -481,6 +481,18 @@ function GH:Refresh()
         self.scroll:SetVerticalScroll(0)
     end
     self.listCount:SetText(isSettings and "Settings" or (#records.." results"))
+    -- Explain an empty Mythic+ part of Tonight instead of silently hiding it:
+    -- rewards at the planned key can be at or below what is already equipped.
+    if self.tab=="Tonight" and not (self.IsLevelingCharacter and self:IsLevelingCharacter()) then
+        local hasPlus=false
+        for _,r in ipairs(records) do if r.mythicPlus then hasPlus=true;break end end
+        if not hasPlus then
+            local key=tonumber(self.db.options.tonightKey) or 6
+            local lvl=self.GetPlusRewardLevel and self:GetPlusRewardLevel(key)
+            self.listTitle:SetText("TONIGHT  |  +"..key.." KEYS"..(lvl and (" GIVE iLvl "..lvl) or "")..
+                " - NOT AN UPGRADE, RAISE MAX KEY")
+        end
+    end
     if isSettings then
         self.helpText:SetText("DATA SOURCES\n\n* Equipped item levels and upgrade-track caps: WoW equipment/item APIs\n* Verified raid and dungeon loot: Adventure Guide\n* Leveling mode: normal dungeons and owned bag items\n* Required-level checks: item data, when available\n* Mythic+ reward brackets: bundled level reference\n* Map pins: real entrance data or manually saved positions\n\nTONIGHT limits source difficulty only; it cannot tell if you have a key, group or lockout.\n\nCrafting, delve, vendor and Great Vault loot are not yet part of the automatic finder. Upgrade costs require speaking to an upgrader.\n\nHigher item level is NOT the same as simulated Best in Slot.\n\nGear Search indexes items seen on your character plus optional full Adventure Guide dungeon/raid loot. Wowhead lookups cannot be performed live inside WoW.")
     elseif #records==0 then
