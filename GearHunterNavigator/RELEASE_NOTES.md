@@ -1,5 +1,11 @@
 # Gear Hunter Navigator v0.5.8
 
+- Rares with no minimap skull (lots of Classic and older rares, like Grizzled Ben) are now spotted from their nameplate, or when you target or mouse over them, and get the same alert and automatic map pin.
+- Treasure and rare achievements: hover a pin to see the zone's achievement and your progress. Ones you've done count as visited. /ghach lists what you still need in your zone; /ghach pin pins the closest one.
+- Settings page: turn rare alerts, treasure alerts, automatic pins, the sound, the big on-screen text, chat messages and Hide Visited on or off. Open it from Esc > Options > AddOns, /ghsettings, or Shift-click the minimap button.
+- New Events tab: what's on now and coming up this week from the in-game calendar (every holiday, Darkmoon Faire, Timewalking...), with time left, dailies (with done checkmarks), NPCs and vendors, and PIN NEAREST. While an event runs, its NPCs and quests show on the world map.
+- Quests page: quests you just picked up go to the top, marked NEW for a day.
+- Character page: your 3D character no longer blinks; it only reloads when your gear or spec changes.
 - Fishing debris spots: every time you fish crates, bottles or salvage out of a debris pool (Floating Debris, Wreckage, Driftwood...), that spot is saved and shown on the world map and Map page as a crate icon, with its own filter. Fish pools are ignored. /ghdebris saves the spot you're standing on by hand.
 - The LIVE label on a rare or treasure disappears as soon as it's killed or looted next to you, instead of staying for five minutes.
 - Rare alerts: one alert per rare (no repeats when its marker changes); a rare found mid-fight is pinned when combat ends.
