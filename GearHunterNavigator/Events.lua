@@ -203,14 +203,17 @@ local byMap, byMapAt = nil, 0
 local function eventRecords(mapID)
   local now = GetTime and GetTime() or 0
   if not byMap or now - byMapAt > 60 then
-    byMap, byMapAt = {}, now
-    for _, e in ipairs(GHN:ReadCalendarEvents()) do
+    -- Build into a local: reading the calendar can fire its update event
+    -- right away, which clears byMap mid-build.
+    local built = {}
+    local events = GHN:ReadCalendarEvents()
+    for _, e in ipairs(events) do
       if e.running then
         local short = e.name:gsub("^Feast of ", "")
         for _, s in ipairs(GHN:EventSpots(e)) do
           if s[1] ~= "o" then
-            local list = byMap[s[3]] or {}
-            byMap[s[3]] = list
+            local list = built[s[3]] or {}
+            built[s[3]] = list
             list[#list + 1] = {
               id = ("event:%s:%s:%d:%d:%.1f:%.1f"):format(norm(e.name), s[1], s[2], s[3], s[4], s[5]),
               mapID = s[3], x = s[4], y = s[5], name = short .. ": " .. s[6]:gsub("%s*<.->", ""),
@@ -223,8 +226,9 @@ local function eventRecords(mapID)
         end
       end
     end
+    byMap, byMapAt = built, now
   end
-  return byMap[mapID]
+  return byMap and byMap[mapID]
 end
 local baseZone = GHN.GetZoneDiscoveries
 if baseZone then
