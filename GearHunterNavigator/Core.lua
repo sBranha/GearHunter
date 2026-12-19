@@ -366,4 +366,5 @@ function GHN:IsPlaceholderMount(name,hideOnChar)
   if type(name)~="string" then return false end
   local n=name:gsub("^%s+","")
   return n:find("^%[PH%]")~=nil or n:find("^%(PH%)")~=nil or n:find("^PH ")~=nil
+    or n:find("^%[DND%]")~=nil or n:find("^%(DND%)")~=nil or n:find("^Test Mount")~=nil
 end

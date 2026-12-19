@@ -197,6 +197,15 @@ function GHN:LocateMount(mount,guide)
     end
   end
   local zoneID=findZone(zone)
+  -- Rare drops: use the rare's known spawn point from the bundled rare data.
+  if zoneID and where and self.GetZoneDiscoveries then
+    local want=where:lower():gsub("[^%w]","")
+    for _,r in ipairs(self:GetZoneDiscoveries(zoneID)) do
+      if r.category=="Rare" and type(r.name)=="string" and r.name:lower():gsub("[^%w]","")==want then
+        return {mapID=zoneID,x=r.x/100,y=r.y/100,label=r.name}
+      end
+    end
+  end
   if zoneID then return {mapID=zoneID,x=.5,y=.5,label=zone,approx=true,what=where} end
   return nil
 end
