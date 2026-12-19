@@ -40,6 +40,7 @@ end
 -- The pin is cosmetic, not a claim that navigation to a boss is possible.
 _G.GearHunterSourceMapPinMixin = _G.GearHunterSourceMapPinMixin or
     (CreateFromMixins and MapCanvasPinMixin and CreateFromMixins(MapCanvasPinMixin) or {})
+function GearHunterSourceMapPinMixin:DisableInheritedMotionScriptsWarning() return true end
 function GearHunterSourceMapPinMixin:OnLoad()
     if self.UseFrameLevelType then self:UseFrameLevelType("PIN_FRAME_LEVEL_TOPMOST") end
 end

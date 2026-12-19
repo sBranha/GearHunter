@@ -1,3 +1,20 @@
+# Gear Hunter Navigator v0.5.7
+
+Fixes from an in-game test on a level 90 Vengeance Demon Hunter.
+
+- Upgrade Planner no longer marks every item "At Cap". WoW can report a max item level of 0; the planner now uses upgrade ranks (for example "5 RANKS LEFT" for Hero 1/6).
+- My Gear no longer labels your equipped items "Unverified source" and shows the upgrade track and rank.
+- Gear Hunter starts the Adventure Guide scan by itself the first time it opens, so Upgrades, Best in Slot and What to Farm are no longer empty.
+- Navigator's Gear page shows dungeon and raid upgrades when your bags have none, and labels them "UPGRADE" instead of "EQUIP NOW".
+- Placeholder mounts ("[PH]" / "(PH)") are never suggested on the Dashboard, Mounts page or Help panel.
+- Fixed the world map pin error (Blizzard_MapCanvas assertion) logged on every load.
+- What to Farm now shows the easiest real upgrade per slot (different from Best in Slot).
+- Upgrade Route lists every upgrade grouped by destination, busiest destination first.
+- Item level gains are re-read once WoW has the item cached, so they match the tooltip.
+- Hunt List shows real item names instead of "Item #1234".
+- Gear Search shows the difficulty of each result.
+- The bottom list row is no longer covered by the scan bar.
+
 # Gear Hunter Navigator v0.5.5
 
 - Improved achievement loading with guarded WoW API calls.

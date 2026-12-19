@@ -212,5 +212,7 @@ function GHN:GearLevelResultLabel(entry)
     return "SOON Lv"..tostring(entry.requiredLevel or "?")
   end
   if entry.needsEligibilityCheck then return "NOW: CHECK" end
+  -- Journal results are drops you still have to get, not items you own.
+  if entry.source or entry.instanceID or entry.encounterID then return "UPGRADE" end
   return "EQUIP NOW"
 end

@@ -4,13 +4,20 @@ NAV.mapPinHideVisited=false
 
 GHNDiscoveryPinMixin=CreateFromMixins(MapCanvasPinMixin)
 function GHNDiscoveryPinMixin:OnLoad()
+ if self.caption then return end
  self:SetSize(22,22)
  self.caption=self:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
  self.caption:SetPoint("LEFT",self,"RIGHT",3,0)
  self.caption:SetShadowOffset(1,-1)
  self.caption:SetShadowColor(0,0,0,1)
 end
+-- The map canvas asserts if a pin carries inherited OnEnter/OnLeave scripts
+-- (that assertion was the MAP_PINS error in Diagnostics). Pins use
+-- OnMouseEnter/OnMouseLeave through the canvas instead.
+function GHNDiscoveryPinMixin:DisableInheritedMotionScriptsWarning() return true end
 function GHNDiscoveryPinMixin:OnAcquired(record)
+ if not self.caption then self:OnLoad() end
+ self:SetScript("OnEnter",nil);self:SetScript("OnLeave",nil)
  self.record=record
  self:SetPosition(record.x/100,record.y/100)
  self.Icon:SetTexture(NAV:DiscoveryIcon(record.category))

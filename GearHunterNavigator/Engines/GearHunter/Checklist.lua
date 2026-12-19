@@ -276,7 +276,7 @@ function GH:RefreshHuntChecklist()
         if rec then
             row:ClearAllPoints();row:SetPoint("TOPLEFT",ui.scrollChild,"TOPLEFT",0,-(start+i-2)*55)
             row.entry=rec;row.icon:SetTexture(self:GetDisplayItemIcon(rec))
-            row.name:SetText(rec.name or ("Item #"..rec.itemID))
+            row.name:SetText(self:HuntDisplayName(rec))
             row.subtitle:SetText(rec.done and "COMPLETED" or
                 (self:HuntOwned(rec.itemID) and "OWNED ON THIS CHARACTER - not marked done" or
                 (rec.sourceVerified and (rec.instance or "Verified source") or
@@ -289,7 +289,7 @@ function GH:RefreshHuntChecklist()
     end
     local current=self.selectedHuntID and self.db.huntChecklist[tostring(self.selectedHuntID)] or nil
     ui.icon:SetTexture(current and self:GetDisplayItemIcon(current) or ICON_ROOT.."item-placeholder.tga")
-    ui.name:SetText(current and (current.name or ("Item #"..current.itemID)) or "Select an item")
+    ui.name:SetText(current and self:HuntDisplayName(current) or "Select an item")
     local sources=self:GetHuntSources(current)
     local chosen=current and self.selectedHuntSource or nil
     if chosen and (not current or chosen.itemID~=current.itemID) then chosen=nil end
@@ -454,4 +454,55 @@ function GH:CreateHuntChecklistPanel(parent)
         if GH.selectedHuntID then GH:RemoveHuntItem(GH.selectedHuntID) end
     end)
     p:Hide()
+end
+
+
+-- Saved hunts added by item ID start as "Item #1234" until WoW has the item
+-- cached. Resolve the real name (and icon) when it becomes available.
+function GH:HuntDisplayName(rec)
+    if not rec then return "" end
+    local id=tonumber(rec.itemID)
+    local name=rec.name
+    if id and (type(name)~="string" or name:match("^Item #%d+$")) then
+        local real
+        if C_Item and C_Item.GetItemNameByID then
+            local ok,n=pcall(C_Item.GetItemNameByID,id);if ok and type(n)=="string" and n~="" then real=n end
+        end
+        if not real and GetItemInfo then
+            local ok,n=pcall(GetItemInfo,id);if ok and type(n)=="string" and n~="" then real=n end
+        end
+        if real then
+            rec.name=real
+            if C_Item and C_Item.GetItemIconByID then
+                local ok,icon=pcall(C_Item.GetItemIconByID,id);if ok and icon then rec.icon=icon end
+            end
+            local saved=self.db and self.db.huntChecklist
+            if type(saved)=="table" then
+                for _,h in pairs(saved) do
+                    if type(h)=="table" and tonumber(h.itemID)==id and type(h.name)=="string" and h.name:match("^Item #") then
+                        h.name=real;h.icon=rec.icon or h.icon
+                    end
+                end
+            end
+            return real
+        end
+        self.huntNamePending=self.huntNamePending or {}
+        if not self.huntNamePending[id] then
+            self.huntNamePending[id]=true
+            if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID,id) end
+        end
+        return "Item #"..id.."  (loading name...)"
+    end
+    return name or ("Item #"..tostring(id))
+end
+do
+    local f=CreateFrame("Frame")
+    f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    f:SetScript("OnEvent",function(_,_,itemID)
+        local pending=GH.huntNamePending
+        if pending and itemID and pending[itemID] then
+            pending[itemID]=nil
+            if GH.tab=="Hunt List" and GH.RefreshHuntChecklist then GH:RefreshHuntChecklist() end
+        end
+    end)
 end

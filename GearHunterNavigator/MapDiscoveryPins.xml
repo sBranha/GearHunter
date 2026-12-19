@@ -2,5 +2,6 @@
   <Frame name="GHNDiscoveryPinTemplate" mixin="GHNDiscoveryPinMixin" inherits="MapCanvasPinTemplate" virtual="true" enableMouse="true">
     <Size x="22" y="22"/>
     <Layers><Layer level="ARTWORK"><Texture parentKey="Icon" setAllPoints="true"/></Layer></Layers>
+    <Scripts><OnLoad method="OnLoad"/></Scripts>
   </Frame>
 </Ui>

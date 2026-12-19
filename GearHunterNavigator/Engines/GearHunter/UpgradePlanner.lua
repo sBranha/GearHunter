@@ -86,12 +86,22 @@ function GH:BuildUpgradePlanItems()
             end
             local base=valid(own.level) or 0
             local max=up and valid(up.maxItemLevel)
+            -- Midnight can report maxItemLevel as 0 (or below the equipped level)
+            -- while the rank data is still correct. Never treat that as a cap.
+            if max and (max<=0 or (base>0 and max<base)) then max=nil end
+            local ranksLeft
+            if up and valid(up.current) and valid(up.max) and up.max>0 then
+                ranksLeft=math.max(0,up.max-up.current)
+            end
             local potential=max and base>0 and math.max(0,max-base) or nil
-            local status=potential==nil and "Unknown" or potential>0 and "Upgradeable" or "At Cap"
+            local status
+            if ranksLeft and ranksLeft>0 then status="Upgradeable"
+            elseif ranksLeft==0 then status="At Cap"
+            else status=potential==nil and "Unknown" or potential>0 and "Upgradeable" or "At Cap" end
             if self.plannerFilter=="All" or self.plannerFilter==status then
                 local key=upgradeKey(slot,own)
                 local plan=self:GetUpgradePlans()[key]
-                result[#result+1]={slot=slot,own=own,up=up,base=base,max=max,potential=potential,
+                result[#result+1]={slot=slot,own=own,up=up,base=base,max=max,potential=potential,ranksLeft=ranksLeft,
                     status=status,key=key,planned=(type(plan)=="table" and plan.starred==true),
                     target=(type(plan)=="table" and plan.target) or "NEXT"}
             end
@@ -102,13 +112,11 @@ function GH:BuildUpgradePlanItems()
         if mode=="Slot" then return a.slot<b.slot end
         if a.planned~=b.planned then return a.planned end
         if mode=="Closest" then
-            if a.potential~=b.potential then
-                return (a.potential or math.huge)<(b.potential or math.huge)
-            end
+            local pa,pb=a.potential or a.ranksLeft or math.huge,b.potential or b.ranksLeft or math.huge
+            if pa~=pb then return pa<pb end
         else
-            if a.potential~=b.potential then
-                return (a.potential or -1)>(b.potential or -1)
-            end
+            local pa,pb=a.potential or a.ranksLeft or -1,b.potential or b.ranksLeft or -1
+            if pa~=pb then return pa>pb end
         end
         return a.slot<b.slot
     end)
@@ -304,10 +312,15 @@ function GH:RefreshUpgradePlanner()
             end
             row.name:SetText((ent.planned and "*  " or "")..tostring(self.slotNames[ent.slot] or "Gear").."  -  "..tostring(name or ("Item #"..ent.own.itemID)))
             row.desc:SetText("Equipped "..(ent.base>0 and ("iLvl "..ent.base) or "item level unknown")..
-                (ent.max and ("   /   cap "..ent.max) or "   /   cap unknown")..
+                (ent.max and ("   /   cap "..ent.max) or (ent.up and valid(ent.up.current) and valid(ent.up.max) and ("   /   rank "..ent.up.current.."/"..ent.up.max)) or "   /   cap unknown")..
                 (ent.up and ent.up.track and ("   |   "..ent.up.track) or ""))
-            row.gain:SetText(ent.potential and (ent.potential>0 and ("+"..ent.potential.." POSSIBLE") or "AT CAP") or "UNKNOWN")
-            row.gain:SetTextColor(unpack(ent.potential and ent.potential>0 and green or white))
+            local gainText
+            if ent.potential and ent.potential>0 then gainText="+"..ent.potential.." POSSIBLE"
+            elseif ent.ranksLeft and ent.ranksLeft>0 then gainText=ent.ranksLeft..(ent.ranksLeft==1 and " RANK LEFT" or " RANKS LEFT")
+            elseif ent.status=="At Cap" then gainText="AT CAP"
+            else gainText="UNKNOWN" end
+            row.gain:SetText(gainText)
+            row.gain:SetTextColor(unpack(ent.status=="Upgradeable" and green or white))
             row:SetBackdropBorderColor(unpack(chosen and ent.key==chosen.key and gold or edge))
             row:Show()
         else row.entry=nil;row:Hide() end
@@ -332,7 +345,9 @@ function GH:RefreshUpgradePlanner()
     ui.itemIcon:SetTexture(self:GetDisplayItemIcon(chosen.own))
     ui.progress:SetText("Equipped iLvl "..(chosen.base>0 and chosen.base or "?")..
         "  |  Cap "..(chosen.max or "unknown")..
-        "  |  "..(chosen.potential and ("+"..chosen.potential.." potential") or "unavailable"))
+        "  |  "..((chosen.potential and chosen.potential>0 and ("+"..chosen.potential.." potential"))
+            or (chosen.ranksLeft and chosen.ranksLeft>0 and (chosen.ranksLeft.." upgrade ranks left"))
+            or (chosen.status=="At Cap" and "at cap") or "unavailable"))
     local up=chosen.up
     ui.ranks:SetText("Upgrade track: "..tostring(up and up.track or "unknown")..
         "\nRank: "..tostring(up and up.current or "?").." / "..tostring(up and up.max or "?")..

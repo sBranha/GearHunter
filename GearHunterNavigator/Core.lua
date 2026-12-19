@@ -1,6 +1,6 @@
 local ADDON, GHN = ...
 _G.GearHunterNavigator = GHN
-GHN.version = "0.5.3"
+GHN.version = "0.5.7"
 GHN.EVENT_LIMIT = 40
 local defaults = { steps = {}, notes = {}, diagnostic = {}, mountID = nil, tab = "Dashboard" }
 
@@ -136,7 +136,7 @@ event:SetScript("OnEvent", function(_, name, arg1, arg2)
   end
   if name == "ADDON_LOADED" and arg1 == ADDON then
     InitializeSaved()
-    GHN:Log("INFO", "Gear Hunter Navigator 0.5.3 smart navigation initialized")
+    GHN:Log("INFO", "Gear Hunter Navigator 0.5.7 initialized")
   elseif name == "PLAYER_LOGIN" then
     if not GHN.db then InitializeSaved() end
     GHN:Safe("IntelligenceProfile",function() GHN:Profile() end)
@@ -295,4 +295,14 @@ end
 
 function GearHunterNavigator_OnAddonCompartmentClick()
   SlashCmdList.GHNAV()
+end
+
+
+-- Blizzard ships unfinished "[PH]"/"(PH)" placeholder mounts in the journal.
+-- They can't be obtained, so Navigator must never suggest or plan them.
+function GHN:IsPlaceholderMount(name,hideOnChar)
+  if hideOnChar==true then return true end
+  if type(name)~="string" then return false end
+  local n=name:gsub("^%s+","")
+  return n:find("^%[PH%]")~=nil or n:find("^%(PH%)")~=nil or n:find("^PH ")~=nil
 end

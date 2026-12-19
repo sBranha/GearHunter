@@ -264,8 +264,9 @@ local function GetMount(id)
   if not id or not(C_MountJournal and C_MountJournal.GetMountInfoByID)then return nil end
   GHN.mountCache=GHN.mountCache or {}
   if GHN.mountCache[id] then return GHN.mountCache[id] end
-  local ok,name,_,icon,_,_,sourceType,_,_,_,_,collected=pcall(C_MountJournal.GetMountInfoByID,id)
+  local ok,name,_,icon,_,_,sourceType,_,_,hideOnChar,_,collected=pcall(C_MountJournal.GetMountInfoByID,id)
   if not ok or not name then return nil end
+  if GHN:IsPlaceholderMount(name,hideOnChar) then return nil end
   local description,source
   if C_MountJournal.GetMountInfoExtraByID then
     local good,_,desc,src=pcall(C_MountJournal.GetMountInfoExtraByID,id)
@@ -550,6 +551,17 @@ function GHN:RenderGearUpgrades()
   if not self.gearUpgradeRows then return end
   local journal=self.gearSource=="journal"
   if not journal and (not self.gearScan or self.gearScanDirty) then self:ScanBagUpgrades() end
+  -- Bags rarely hold upgrades at max level. If the bag check finds nothing
+  -- the first time this page opens, show dungeon/raid upgrades instead of
+  -- an empty list.
+  if not journal and not self.gearAutoJournalTried and self.gearScan
+    and #(self.gearScan.results or {})==0 and self.ScanJournalUpgrades then
+    self.gearAutoJournalTried=true
+    self.gearSource="journal";self.gearUpgradePage=1;self.gearSelected=nil
+    self:ScanJournalUpgrades()
+    self:SetGearView("Upgrades")
+    return
+  end
   local data=journal and self.journalScan or self.gearScan
   if not data then return end
   local n=#data.results
@@ -715,7 +727,7 @@ end
 
 function GHN:RenderMount()
   local m,g=self:SelectedGuide()
-  if not m and not self.db.mountID then
+  if not m then
     local id=PickAshes()
     if id then self.db.mountID=id;m,g=self:SelectedGuide()end
   end

@@ -58,7 +58,9 @@ local function urlEncode(s)
 end
 local function itemSource(rec)
     if rec.sourceVerified then
-        return (rec.raid and "RAID" or "DUNGEON").."  |  "..(rec.instance or "Unknown instance")
+        local diff=rec.difficulty and GH.DescribeDifficulty and GH:DescribeDifficulty(rec.difficulty,rec.raid,rec)
+        return (rec.raid and "RAID" or "DUNGEON").."  |  "..(rec.instance or "Unknown instance")..
+            (diff and diff~="" and ("  |  "..diff) or "")
     end
     if rec.sourceObserved and rec.sourceType=="Vendor" then
         return "VENDOR (OBSERVED)  |  "..tostring(rec.vendorName or "Unknown merchant")
