@@ -110,6 +110,7 @@ function GHN:ScanLiveVignettes()
   end
   if changed and self.RefreshMapDiscoveryPins then self:RefreshMapDiscoveryPins() end
   self:CheckAutoPinCleared(present)
+  self:ExpireDeadLive(present)
 end
 
 -- ---------------------------------------------------------------- auto unpin --
@@ -145,6 +146,9 @@ function GHN:ClearAutoPin(reason)
   local p = self.autoPinned
   if not p then return end
   self.autoPinned = nil
+  -- It's dead: drop the LIVE label straight away, whatever happens to the pin.
+  self.liveDiscoveries[p.key] = nil
+  if self.RefreshMapDiscoveryPins then self:RefreshMapDiscoveryPins() end
   if not sameWaypoint(p) then return end  -- you set a different pin since; leave it
   if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
   if DEFAULT_CHAT_FRAME then
@@ -225,4 +229,25 @@ SlashCmdList.GHRARE = function(msg)
     local _, text = GHN:PlaceMapPin(last.mapID, last.x, last.y, last.name, false)
     say(text or "Couldn't place a pin.")
   end
+end
+
+-- Any LIVE rare/treasure whose minimap marker is gone while you're right next
+-- to it was killed or looted: remove its LIVE label now rather than after the
+-- five-minute timeout. (Out of range, the label just times out as before.)
+function GHN:ExpireDeadLive(present)
+  if not present then return end
+  local mapID = C_Map and call(C_Map.GetBestMapForUnit, "player")
+  local pos = mapID and call(C_Map.GetPlayerMapPosition, mapID, "player")
+  local px, py
+  if pos and pos.GetXY then px, py = pos:GetXY() end
+  px, py = plain(px), plain(py)
+  local changed = false
+  for key, live in pairs(self.liveDiscoveries) do
+    if not present[key] and live.mapID == mapID and type(px) == "number"
+      and live.x and math.abs(px - live.x) < 0.03 and math.abs(py - live.y) < 0.03 then
+      self.liveDiscoveries[key] = nil
+      changed = true
+    end
+  end
+  if changed and self.RefreshMapDiscoveryPins then self:RefreshMapDiscoveryPins() end
 end
