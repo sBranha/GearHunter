@@ -43,13 +43,22 @@ end
 _G.GearHunterSourceMapPinMixin = _G.GearHunterSourceMapPinMixin or {}
 function GearHunterSourceMapPinMixin:DisableInheritedMotionScriptsWarning() return true end
 function GearHunterSourceMapPinMixin:OnLoad()
+    if self.SetScalingLimits then self:SetScalingLimits(1,1.0,1.25) end
     if MapCanvasPinMixin and MapCanvasPinMixin.OnLoad then MapCanvasPinMixin.OnLoad(self) end
     if self.UseFrameLevelType then self:UseFrameLevelType("PIN_FRAME_LEVEL_TOPMOST") end
+end
+function GearHunterSourceMapPinMixin:ApplyCurrentScale()
+    local map=self.GetMap and self:GetMap()
+    local canvas=map and map.GetCanvasScale and map:GetCanvasScale() or 1
+    if type(canvas)~="number" or canvas<=0 then canvas=1 end
+    self:SetScale(1.2/canvas)
+    if self.ApplyCurrentPosition then self:ApplyCurrentPosition() end
 end
 function GearHunterSourceMapPinMixin:OnAcquired(x,y,label)
     self.locationLabel=label
     self:SetSize(30,30)
     if self.SetPosition then self:SetPosition(x,y) end
+    pcall(self.ApplyCurrentScale,self)
 end
 function GearHunterSourceMapPinMixin:OnMouseEnter()
     if GameTooltip then

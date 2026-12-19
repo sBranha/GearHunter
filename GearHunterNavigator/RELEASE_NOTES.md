@@ -8,6 +8,7 @@ Built on v0.5.6. Fixes from an in-game test on a level 90 Vengeance Demon Hunter
 - Navigator's Gear page shows dungeon and raid upgrades when your bags have none, and labels them "UPGRADE" instead of "EQUIP NOW".
 - Placeholder mounts ("[PH]" / "(PH)") are never suggested on the Dashboard, Mounts page or Help panel.
 - Fixed the world map pin error (Blizzard_MapCanvas assertion) logged on every load.
+- World map pins (rares, treasures, sources) were drawn at about a quarter size and looked missing; they now keep a readable size at every map zoom.
 - What to Farm now shows the easiest real upgrade per slot (different from Best in Slot).
 - Upgrade Route lists every upgrade grouped by destination, busiest destination first.
 - Item level gains are re-read once WoW has the item cached, so they match the tooltip.

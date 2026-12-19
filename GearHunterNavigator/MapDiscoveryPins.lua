@@ -17,6 +17,10 @@ NAV.AdoptMapCanvasPinMixin=AdoptMapCanvasPinMixin
 function GHNDiscoveryPinMixin:OnLoad()
  if self.caption then return end
  if MapCanvasPinMixin and MapCanvasPinMixin.OnLoad then MapCanvasPinMixin.OnLoad(self) end
+ -- Without scaling limits a pin shrinks with the map canvas (about 1/4 size,
+ -- effectively invisible). Keep it a readable size like Blizzard's own POIs.
+ if self.SetScalingLimits then self:SetScalingLimits(1,1.0,1.25) end
+ if self.UseFrameLevelType then pcall(self.UseFrameLevelType,self,"PIN_FRAME_LEVEL_AREA_POI") end
  self:SetSize(22,22)
  self.caption=self:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
  self.caption:SetPoint("LEFT",self,"RIGHT",3,0)
@@ -27,10 +31,21 @@ end
 -- (that assertion was the MAP_PINS error in Diagnostics). Pins use
 -- OnMouseEnter/OnMouseLeave through the canvas instead.
 function GHNDiscoveryPinMixin:DisableInheritedMotionScriptsWarning() return true end
+-- Keep pins a constant on-screen size whatever the map zoom. The canvas calls
+-- this on zoom; Blizzard's version leaves unscaled pins at ~1/4 size here.
+function GHNDiscoveryPinMixin:ApplyCurrentScale()
+ local map=self.GetMap and self:GetMap()
+ local canvas=map and map.GetCanvasScale and map:GetCanvasScale() or 1
+ local global=map and map.GetGlobalPinScale and map:GetGlobalPinScale() or 1
+ if type(canvas)~="number" or canvas<=0 then canvas=1 end
+ self:SetScale((global or 1)*1.15/canvas)
+ if self.ApplyCurrentPosition then self:ApplyCurrentPosition() end
+end
 function GHNDiscoveryPinMixin:OnAcquired(record)
  if not self.caption then self:OnLoad() end
  self.record=record
  self:SetPosition(record.x/100,record.y/100)
+ pcall(self.ApplyCurrentScale,self)
  self.Icon:SetTexture(NAV:DiscoveryIcon(record.category))
  local visited=NAV:DiscoveryVisited(record)
  self.Icon:SetVertexColor(visited and .55 or 1,visited and .55 or 1,visited and .55 or 1,visited and .65 or 1)
