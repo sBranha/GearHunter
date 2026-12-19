@@ -200,6 +200,7 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("VIGNETTE_MINIMAP_UPDATED")
 f:RegisterEvent("VIGNETTES_UPDATED")
 f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("LOOT_CLOSED")
 f:RegisterEvent("QUEST_LOG_CRITERIA_UPDATE")
 local pending = false
@@ -266,4 +267,13 @@ function GHN:ExpireDeadLive(present)
     end
   end
   if changed and self.RefreshMapDiscoveryPins then self:RefreshMapDiscoveryPins() end
+end
+
+-- Vignette events don't always fire for a marker that is already on the
+-- minimap (after a /reload or when it was up before you arrived). Re-check
+-- every few seconds so those still alert.
+if C_Timer and C_Timer.NewTicker then
+  C_Timer.NewTicker(4, function()
+    if not (InCombatLockdown and InCombatLockdown()) or GHN.autoPinned then GHN:ScanLiveVignettes() end
+  end)
 end
