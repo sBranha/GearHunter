@@ -99,6 +99,10 @@ function GHN:GetZoneDiscoveries(mapID)
     treasureIndex[mapID]=records
   end
   for _,r in ipairs(treasureIndex[mapID]) do push(r) end
+  -- Fishing debris spots learned while fishing (saved, never cached here).
+  if self.GetDebrisDiscoveries then
+    for _,r in ipairs(self:GetDebrisDiscoveries(mapID)) do push(r) end
+  end
   return items
 end
 function GHN:DiscoveryKey(r)

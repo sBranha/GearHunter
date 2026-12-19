@@ -1,6 +1,6 @@
 local ADDON, GHN = ...
 _G.GearHunterNavigator = GHN
-GHN.version = "0.5.7"
+GHN.version = "0.5.8"
 GHN.EVENT_LIMIT = 40
 local defaults = { steps = {}, notes = {}, diagnostic = {}, mountID = nil, tab = "Dashboard" }
 
@@ -149,10 +149,12 @@ local function RefreshAfterItemData()
   if not GHN.db then return end
   GHN.gearTooltipCache={}
   GHN.gearScanDirty=true
-  GHN.characterModelNeedsRefresh=true
+  -- Item data arriving doesn't change how you look. Only reload the 3D model
+  -- when gear or spec actually changed (flag set by the event below);
+  -- reloading it on every item/bag event made the character blink.
   if not (GHN.frame and GHN.frame:IsShown()) then return end
   if GHN.db.tab == "Character" then
-    GHN:Safe("CharacterChanged",function()GHN:RefreshCharacterStage(true);GHN:Refresh()end)
+    GHN:Safe("CharacterChanged",function()GHN:RefreshCharacterStage();GHN:Refresh()end)
   elseif GHN.db.tab == "Gear" then
     GHN:Safe("GearChange",function()GHN:Refresh()end)
   end
@@ -207,7 +209,9 @@ event:SetScript("OnEvent", function(_, name, arg1, arg2)
   elseif (name == "BAG_UPDATE_DELAYED" or name == "PLAYER_EQUIPMENT_CHANGED" or name == "PLAYER_SPECIALIZATION_CHANGED" or (name == "UNIT_MODEL_CHANGED" and arg1 == "player")) and GHN.db then
     -- A gear-set swap fires one event per slot; refresh the page once.
     GHN.gearScanDirty=true
-    GHN.characterModelNeedsRefresh=true
+    if name == "PLAYER_EQUIPMENT_CHANGED" or name == "PLAYER_SPECIALIZATION_CHANGED" then
+      GHN.characterModelNeedsRefresh=true
+    end
     QueueItemRefresh()
   elseif (name == "QUEST_LOG_UPDATE" or name == "UPDATE_FACTION" or name == "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" or name == "TOYS_UPDATED" or name == "NEW_TOY_ADDED") and GHN.db then
     local current=GHN.db.tab
@@ -303,7 +307,8 @@ function GHN:CreateMinimapLauncher()
   btn:SetScript("OnDragStop",function()dragging=false;UpdateAngle()end)
   btn:SetScript("OnClick",function(_,button)
     if dragging then return end
-    if button=="RightButton" and GHN.ToggleSmartTracker then GHN:ToggleSmartTracker()
+    if IsShiftKeyDown and IsShiftKeyDown() and GHN.OpenAlertSettings then GHN:OpenAlertSettings()
+    elseif button=="RightButton" and GHN.ToggleSmartTracker then GHN:ToggleSmartTracker()
     elseif SlashCmdList and SlashCmdList.GHNAV then SlashCmdList.GHNAV() end
   end)
   btn:SetScript("OnEnter",function(f)
@@ -312,6 +317,7 @@ function GHN:CreateMinimapLauncher()
     GameTooltip:AddLine("Gear Hunter Navigator")
     GameTooltip:AddLine("Click: Open or close full-screen Navigator",1,1,1)
     GameTooltip:AddLine("Right-click: Show / hide Smart Tracker",.76,.84,.95)
+    GameTooltip:AddLine("Shift-click: Alert and map settings",.76,.84,.95)
     GameTooltip:AddLine("Drag: Move around minimap",.76,.84,.95)
     GameTooltip:Show()
   end)

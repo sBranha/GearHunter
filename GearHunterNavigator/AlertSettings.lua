@@ -1,0 +1,132 @@
+local ADDON, GHN = ...
+-- One settings page for the noisy bits, so nobody has to type commands:
+-- Esc > Options > AddOns > Gear Hunter Navigator, or /ghsettings, or
+-- Shift-click the minimap button.
+
+local OPTIONS = {
+  {head = "Rare and treasure alerts"},
+  {key = "rareAlerts", label = "Rare alerts", tip = "Tell me when a rare is up nearby.", default = true},
+  {key = "treasureAlerts", label = "Treasure alerts", tip = "Tell me when a treasure is nearby.", default = true},
+  {key = "rareAutoPin", label = "Put a map pin on rares automatically", tip = "Drops a map pin and arrow on a rare when it's spotted, and removes it when the rare dies.", default = true},
+  {head = "How alerts show up"},
+  {key = "alertSound", label = "Play a sound", tip = "The warning sound when a rare or treasure is spotted.", default = true},
+  {key = "alertBanner", label = "Big text in the middle of the screen", tip = "The raid-warning style message.", default = true},
+  {key = "alertChat", label = "Messages in chat", tip = "Alert and map pin messages in the chat window.", default = true},
+  {head = "Map"},
+  {key = "discoveryHideVisited", label = "Hide treasures and rares I've already done", tip = "Same as the Hide Visited box on the world map.", default = false,
+    set = function(v) if GHN.SetHideVisited then GHN:SetHideVisited(v) end end},
+}
+
+-- Read a setting with its default, for the alert code.
+function GHN:AlertOption(key)
+  local db = self.db
+  for _, o in ipairs(OPTIONS) do
+    if o.key == key then
+      if not db or db[key] == nil then return o.default end
+      return db[key] ~= false
+    end
+  end
+  return db and db[key]
+end
+
+local panel = CreateFrame("Frame")
+panel.name = "Gear Hunter Navigator"
+panel:Hide()
+local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+title:SetPoint("TOPLEFT", 16, -16)
+title:SetText("Gear Hunter Navigator")
+local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+sub:SetText("Turn alerts, sounds and map pins on or off. Changes apply right away.")
+
+local boxes, y = {}, -64
+for _, o in ipairs(OPTIONS) do
+  if o.head then
+    local h = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    h:SetPoint("TOPLEFT", 16, y - 8)
+    h:SetText(o.head)
+    y = y - 30
+  else
+    local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    cb:SetPoint("TOPLEFT", 20, y)
+    local text = cb.Text or cb.text
+    if not text then
+      text = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+      text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    end
+    text:SetText(o.label)
+    cb:SetScript("OnClick", function(self)
+      local v = self:GetChecked() and true or false
+      if GHN.db then GHN.db[o.key] = v end
+      if o.set then o.set(v) end
+      if GHN.RefreshMapDiscoveryPins then pcall(GHN.RefreshMapDiscoveryPins, GHN) end
+    end)
+    cb:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(o.label)
+      GameTooltip:AddLine(o.tip, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    boxes[#boxes + 1] = {cb = cb, o = o}
+    y = y - 28
+  end
+end
+local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+note:SetPoint("TOPLEFT", 16, y - 14)
+note:SetWidth(560)
+note:SetJustifyH("LEFT")
+note:SetText("Chat commands still work too: /ghrare, /ghach, /ghdebris.")
+
+panel:SetScript("OnShow", function()
+  for _, b in ipairs(boxes) do b.cb:SetChecked(GHN:AlertOption(b.o.key) and true or false) end
+end)
+
+local category
+if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+  local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, panel, panel.name)
+  if ok and cat then
+    category = cat
+    pcall(Settings.RegisterAddOnCategory, cat)
+  end
+elseif InterfaceOptions_AddCategory then
+  pcall(InterfaceOptions_AddCategory, panel)
+end
+
+-- Standalone window fallback when the Options screen can't be opened.
+local function showStandalone()
+  if not panel.standalone then
+    local f = CreateFrame("Frame", "GearHunterNavigatorSettings", UIParent, "BasicFrameTemplateWithInset")
+    f:SetSize(620, 470)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if UISpecialFrames then table.insert(UISpecialFrames, "GearHunterNavigatorSettings") end
+    panel.standalone = f
+  end
+  panel:SetParent(panel.standalone)
+  panel:ClearAllPoints()
+  panel:SetPoint("TOPLEFT", 4, -24)
+  panel:SetPoint("BOTTOMRIGHT", -4, 4)
+  panel.standalone:Show()
+  panel:Show()
+end
+
+function GHN:OpenAlertSettings()
+  if InCombatLockdown and InCombatLockdown() then
+    showStandalone(); return
+  end
+  if category and Settings and Settings.OpenToCategory then
+    local id = category.GetID and category:GetID() or category.ID
+    if pcall(Settings.OpenToCategory, id) then return end
+  end
+  showStandalone()
+end
+
+SLASH_GHSETTINGS1 = "/ghsettings"
+SlashCmdList.GHSETTINGS = function() GHN:OpenAlertSettings() end

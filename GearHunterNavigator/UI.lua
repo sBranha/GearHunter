@@ -431,8 +431,8 @@ function GHN:Select(tab)
   end
   self.db.tab=tab
   if self.mainCenter and self.mainRight then
-    self.mainCenter:SetWidth((tab=="Character" or tab=="Gear Hunter" or tab=="Quests" or tab=="Reputation" or tab=="Collections" or tab=="Dungeons & Raids" or tab=="Achievements") and 1102 or 716)
-    self.mainRight:SetShown(tab~="Character" and tab~="Gear Hunter" and tab~="Quests" and tab~="Reputation" and tab~="Collections" and tab~="Dungeons & Raids" and tab~="Achievements")
+    self.mainCenter:SetWidth((tab=="Character" or tab=="Gear Hunter" or tab=="Quests" or tab=="Reputation" or tab=="Collections" or tab=="Dungeons & Raids" or tab=="Events" or tab=="Achievements") and 1102 or 716)
+    self.mainRight:SetShown(tab~="Character" and tab~="Gear Hunter" and tab~="Quests" and tab~="Reputation" and tab~="Collections" and tab~="Dungeons & Raids" and tab~="Events" and tab~="Achievements")
   end
   for name,p in pairs(self.pages)do if name==tab then p:Show()else p:Hide()end end
   if self.navigatorDiscoveryLegend then self.navigatorDiscoveryLegend:SetShown(tab=="Map") end
@@ -943,7 +943,7 @@ RefreshBody=function(self)
     end
   end)
   if self.db.tab=="Map" then self:Safe("MapHub explorer",function()self:RefreshDiscoveries()end) end
-  if self.db.tab=="Quests" or self.db.tab=="Reputation" or self.db.tab=="Collections" or self.db.tab=="Dungeons & Raids" then
+  if self.db.tab=="Quests" or self.db.tab=="Reputation" or self.db.tab=="Collections" or self.db.tab=="Dungeons & Raids" or self.db.tab=="Events" then
     self:Safe("Quest/Reputation/Collections",function()self:RefreshProgressPage()end)
   end
   if self.db.tab=="Achievements" and self.RefreshAchievements then
@@ -1119,7 +1119,7 @@ function GHN:CreateProgressPage(tab,title,subtitle)
  -- Keep the search hint inside the input, but don't let it cover typed text.
  -- This also makes an otherwise empty dark search box recognizable.
  local searchHint=Txt(card,tab=="Collections" and "Search mounts and toys..." or
-   (tab=="Quests" and "Search active quests..." or tab=="Dungeons & Raids" and "Search any dungeon or raid..." or "Search factions..."),
+   (tab=="Quests" and "Search active quests..." or tab=="Dungeons & Raids" and "Search any dungeon or raid..." or tab=="Events" and "Search events..." or "Search factions..."),
    35,-109,360,18,12,C.dim,false)
  local function UpdateSearchHint()
    searchHint:SetShown((input:GetText() or "")=="" and not input:HasFocus())
@@ -1194,6 +1194,21 @@ function GHN:CreateProgressPage(tab,title,subtitle)
      if type(RequestRaidInfo)=="function" then pcall(RequestRaidInfo) end
      GHN:RefreshProgressPage()
    end)
+ elseif tab=="Events" then
+   Button(card,"PIN NEAREST",321,-516,331,31,function()
+     local _,msg=GHN:PinEventNearest(view.selected)
+     view.notice:SetText(msg or "")
+   end)
+   Button(card,"OPEN CALENDAR",674,-511,178,35,function()
+     if InCombatLockdown and InCombatLockdown() then view.notice:SetText("Open the calendar outside combat.");return end
+     if GHN.frame then GHN.frame:Hide() end
+     if ToggleCalendar then ToggleCalendar() elseif Calendar_Toggle then Calendar_Toggle() end
+   end)
+   Button(card,"REFRESH",865,-511,181,35,function()
+     if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
+     if GHN.RefreshEvents then GHN:RefreshEvents() end
+     GHN:RefreshProgressPage()
+   end)
  elseif tab=="Reputation" then
    Button(card,"EXPAND GROUPS",674,-511,178,35,function()
      local ok,msg=GHN:ExpandReputationGroups()
@@ -1238,6 +1253,7 @@ function GHN:RefreshProgressPage()
  if tab=="Quests" then entries,info=self:ReadActiveQuests(view.search)
  elseif tab=="Reputation" then entries,info=self:ReadReputations(view.search)
  elseif tab=="Dungeons & Raids" then entries,info=self:ReadInstances(view.search)
+ elseif tab=="Events" then entries,info=self:ReadEvents(view.search)
  else
    local learned,total,notice
    entries,learned,total,notice=self:ReadCollectionItems(view.kind,view.collectedOnly,view.search)
@@ -1268,16 +1284,19 @@ function GHN:RefreshProgressPage()
    if r then
      local label
      if tab=="Quests" then
-       label=(r.complete and "READY  " or "ACTIVE  ").."["..tostring(r.level or "?").."] "..r.name
+       label=(r.acceptedAt and "NEW  " or "")..(r.complete and "READY  " or "ACTIVE  ").."["..tostring(r.level or "?").."] "..r.name
      elseif tab=="Reputation" then
        label=r.name.."  |  "..r.label..(r.accountWide and " (Warband)" or "")
      elseif tab=="Dungeons & Raids" then
        local saved=""
        for _,sv in ipairs(r.saves or {}) do saved=saved.."  |  "..sv.difficulty.." "..sv.progress.."/"..sv.total end
        label=(r.raid and "RAID  " or "DUNGEON  ")..r.name..(saved~="" and saved or "  |  not saved")
+     elseif tab=="Events" then
+       local now=time()
+       label=(r.running and "ON NOW  " or "SOON  ")..r.name.."  |  "..(r.running and ("ends in "..GHN.EventTimeLeft((r.endsAt or now)-now)) or ("starts in "..GHN.EventTimeLeft((r.startsAt or now)-now)))
      else label=(r.collected and "OWNED  " or "MISSING  ")..r.name end
      b:SetLabel(ClipLine(label,79))
-     b.icon:SetTexture((tab~="Dungeons & Raids" and r.icon) or (tab=="Dungeons & Raids" and BASE.."shield.tga") or (tab=="Quests" and BASE.."route.tga" or tab=="Reputation" and BASE.."check.tga" or BASE.."farm.tga"))
+     b.icon:SetTexture((tab=="Events" and BASE.."sparkle.tga") or (tab~="Dungeons & Raids" and r.icon) or (tab=="Dungeons & Raids" and BASE.."shield.tga") or (tab=="Quests" and BASE.."route.tga" or tab=="Reputation" and BASE.."check.tga" or BASE.."farm.tga"))
      b:SetTone(view.selected==r and "selected" or nil);b:Show()
    else b:Hide() end
  end
@@ -1285,6 +1304,7 @@ function GHN:RefreshProgressPage()
  if not selected then
    view.detail:SetText(#entries==0 and (tab=="Quests" and "Your quest log has no matching active quests. Accept a quest and reopen this tab." or
        tab=="Reputation" and "No factions are visible for that search. Expand collapsed groups or check your Reputation tab." or
+       tab=="Events" and "No events in the calendar right now. Press REFRESH, or open the calendar once." or
        tab=="Dungeons & Raids" and "No dungeons or raids match. Clear the search to see this expansion, or type part of a name to search every expansion." or
        "No matching mounts or toys. Switch the collection filter, or change your Toy Box filters.") or "Select an entry.")
    return
@@ -1321,6 +1341,8 @@ function GHN:RefreshProgressPage()
    end
    lines[#lines+1]="";lines[#lines+1]=view.instanceNote or "SHOW ENTRANCE pins the way in; ADVENTURE GUIDE shows its loot."
    view.detail:SetText(table.concat(lines,"\n"))
+ elseif tab=="Events" then
+   view.detail:SetText(self:EventDetail(selected))
  elseif tab=="Reputation" then
    local lines={selected.name,"Standing: "..selected.label,
       selected.accountWide and "Warband reputation" or "Character reputation",""}
@@ -1393,10 +1415,10 @@ local function BuildNavigatorUI(self)
   self.nav={};self.pages={};self.mainCenter=center;self.mainRight=right
   local tabs={{"Dashboard","best"},{"Character","character"},{"Leveling","level-up"},{"Gear","upgrades"},{"Gear Hunter","search"},{"Mounts","farm"},
        {"Quests","route"},{"Dungeons & Raids","shield"},{"Reputation","check"},{"Collections","item-placeholder"},
-       {"Achievements","sparkle"},{"Map","map"},{"Help Me (Stuck)","search"},{"Intelligence","progress"},{"Diagnostics","settings"}}
+       {"Achievements","sparkle"},{"Events","sparkle"},{"Map","map"},{"Help Me (Stuck)","search"},{"Intelligence","progress"},{"Diagnostics","settings"}}
   for i,row in ipairs(tabs)do
-    local tab,key=row[1],row[2];local yy=-10-(i-1)*42
-    local b=Button(nav,"",10,yy,165,41,function()GHN:Select(tab)end,"dark")
+    local tab,key=row[1],row[2];local yy=-8-(i-1)*39.5
+    local b=Button(nav,"",10,yy,165,38,function()GHN:Select(tab)end,"dark")
     Image(b,BASE..key..".tga",10,-8,23,23)
     b.caption:ClearAllPoints();b.caption:SetPoint("TOPLEFT",b,"TOPLEFT",39,-7);b.caption:SetSize(120,27)
     b.caption:SetJustifyH("LEFT");b.caption:SetText(tab)
@@ -1489,7 +1511,7 @@ local function BuildNavigatorUI(self)
     -- The eight approved icon styles are an actual clickable legend in-game,
     -- not a preview image. This legend is visible only on the Map page.
     local legend=CreateFrame("Frame",nil,area,"BackdropTemplate")
-    legend:SetSize(133,187)
+    legend:SetSize(133,209)
     legend:SetPoint("TOPRIGHT",area,"TOPRIGHT",-2,-3)
     legend:SetFrameLevel(area:GetFrameLevel()+18)
     legend:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=9})
@@ -1999,6 +2021,7 @@ local function BuildNavigatorUI(self)
     {"Reputation","Your Reputations","Reputation standings and Renown reported by your character's WoW client."},
     {"Collections","Mounts & Toys","Search owned mounts and toys. Change the display to include uncollected items."},
     {"Dungeons & Raids","Dungeons & Raids","This expansion's dungeons and raids with your lockouts this week. Search to find any instance from every expansion."},
+    {"Events","Holidays & Events","What's on now and coming up this week, straight from the in-game calendar. Pick one to see its dailies and vendors, then pin the nearest."},
   }) do
     self:CreateProgressPage(entry[1],entry[2],entry[3])
   end
