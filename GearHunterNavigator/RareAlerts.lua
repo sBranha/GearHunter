@@ -7,6 +7,7 @@ local ADDON, GHN = ...
 --   /ghrare on|off   turn alerts on or off
 --   /ghrare treasure turn treasure alerts on or off (rares stay on)
 --   /ghrare autopin  turn automatic rare map pins on or off (on by default)
+--   /ghrare debug    list the minimap markers WoW reports right now
 
 local recent = {}     -- vignette key -> time announced
 GHN.liveDiscoveries = GHN.liveDiscoveries or {}  -- normalized name -> {time, mapID, x, y}
@@ -34,9 +35,11 @@ end
 local function kindOf(info)
   local atlas = plain(info.atlasName)
   if type(atlas) ~= "string" then return nil end
-  local a = atlas:lower()
-  if a:find("vignettekill") or a:find("vignetteeventelite") then return "Rare" end
-  if a:find("vignetteloot") then return "Treasure" end
+  -- Atlas names vary by expansion ("VignetteKill", "Vignette-Kill-Elite",
+  -- "vignettekillboss"...); compare letters only.
+  local a = atlas:lower():gsub("[^%a]", "")
+  if a:find("vignettekill") or a:find("vignetteeventelite") or a:find("killelite") then return "Rare" end
+  if a:find("vignetteloot") or a:find("treasure") then return "Treasure" end
   return nil
 end
 
@@ -214,6 +217,19 @@ SlashCmdList.GHRARE = function(msg)
   msg = type(msg) == "string" and msg:lower():match("^%s*(.-)%s*$") or ""
   local say = function(t) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r " .. t) end end
   if not db then say("Navigator is still loading."); return end
+  if msg == "debug" then
+    -- Lists every minimap marker WoW reports right now, to see why one didn't alert.
+    local guids = C_VignetteInfo and call(C_VignetteInfo.GetVignettes) or {}
+    say("Minimap markers right now: " .. #guids)
+    for _, guid in ipairs(guids) do
+      local info = call(C_VignetteInfo.GetVignetteInfo, plain(guid))
+      if type(info) == "table" then
+        say("  " .. tostring(plain(info.name)) .. "  atlas=" .. tostring(plain(info.atlasName)) ..
+          "  type=" .. tostring(info.vignetteType and plain(info.vignetteType) or "?") .. "  -> " .. tostring(kindOf(info) or "ignored"))
+      end
+    end
+    return
+  end
   if msg == "on" or msg == "off" then
     db.rareAlerts = msg == "on"
     say("Rare alerts " .. (db.rareAlerts and "on." or "off."))
