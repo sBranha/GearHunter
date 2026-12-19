@@ -72,3 +72,4 @@ Rare spawn coordinates for every expansion, extracted from AllTheThings
 (https://github.com/ATTWoWAddon/AllTheThings), .contrib/.db/standard/02 - Outdoor Zones,
 under the MIT License reproduced above. Copyright (c) AllTheThings WoW Addon contributors.
 Coordinates are known possible spawn points, not live detection.
+Data/Holidays.lua: holiday NPC, object and quest spots generated from AllTheThings (MIT), .contrib/.db/standard/21 - Holidays.

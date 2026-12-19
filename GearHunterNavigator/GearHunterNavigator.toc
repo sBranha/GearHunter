@@ -52,6 +52,8 @@ MapDiscoveryPins.lua
 MapDiscoveryPins.xml
 AchievementTreasures.lua
 AlertSettings.lua
+Data/Holidays.lua
+Events.lua
 ProgressPages.lua
 Achievements.lua
 UI.lua

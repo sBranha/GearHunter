@@ -11,6 +11,26 @@ local function read(fn, ...)
  if ok then return a,b,c,d,e,f,g,h,i,j,k,l,m,n,o end
  return nil
 end
+-- Quests picked up this session go to the top of the list, newest first, so
+-- the one you just grabbed is never buried on page 4.
+local acceptedAt=setmetatable({},{__index=function(_,id)
+  local saved=GHN.db and GHN.db.questAcceptedAt
+  return saved and saved[id]
+end})
+do
+  local qf=CreateFrame("Frame")
+  qf:RegisterEvent("QUEST_ACCEPTED")
+  qf:SetScript("OnEvent",function(_,_,a,b)
+    local id=type(b)=="number" and b or a
+    if type(id)=="number" then
+      local t=time()
+      rawset(acceptedAt,id,t)
+      if GHN.db then GHN.db.questAcceptedAt=GHN.db.questAcceptedAt or {};GHN.db.questAcceptedAt[id]=t end
+      local v=GHN.progressPages and GHN.progressPages["Quests"]
+      if v then v.selected=nil;v.page=1 end
+    end
+  end)
+end
 function GHN:ReadActiveQuests(search)
  local results={}
  local log=C_QuestLog
@@ -30,11 +50,13 @@ function GHN:ReadActiveQuests(search)
        end
        results[#results+1]={id=info.questID,name=info.title,level=info.level or 0,
           complete=complete,objectives=type(objectives)=="table" and objectives or {},remaining=todo,
-          campaign=info.campaignID~=nil and info.campaignID~=0,zone=info.header or ""}
+          campaign=info.campaignID~=nil and info.campaignID~=0,zone=info.header or "",
+          acceptedAt=(acceptedAt[info.questID] and time()-acceptedAt[info.questID]<86400) and acceptedAt[info.questID] or nil}
      end
    end
  end
  table.sort(results,function(a,b)
+   if (a.acceptedAt or b.acceptedAt) and a.acceptedAt~=b.acceptedAt then return (a.acceptedAt or -1)>(b.acceptedAt or -1) end
    if a.complete~=b.complete then return a.complete end
    if a.campaign~=b.campaign then return a.campaign end
    local level=UnitLevel and UnitLevel("player") or 1
