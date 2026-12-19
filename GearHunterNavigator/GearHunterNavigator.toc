@@ -12,6 +12,7 @@ Data/CuratedLocations.lua
 Data/ExpandedLocations.lua
 Data/WorldwideRares.lua
 Data/AllRares.lua
+Data/AllTreasures.lua
 Guides.lua
 LevelingGuide.lua
 MountSources.lua

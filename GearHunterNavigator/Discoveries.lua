@@ -34,9 +34,11 @@ function GHN:DiscoveryMapName(id)
 end
 local mapIndex
 local rareIndex={}
+local treasureIndex={}
 local function rebuild()
   mapIndex={}
   rareIndex={}
+  treasureIndex={}
   for _,r in ipairs(GHN.CuratedLocations or {}) do
     if type(r.mapID)=="number" and type(r.x)=="number" and type(r.y)=="number"
       and r.x>=0 and r.x<=100 and r.y>=0 and r.y<=100 then
@@ -62,12 +64,13 @@ function GHN:GetZoneDiscoveries(mapID)
   if not rareIndex[mapID] then
     local records={}
     for _,r in ipairs(type(data)=="table" and data or {}) do
-      local npc,x,y,name=r[1],r[2],r[3],r[4]
+      local npc,x,y,name,quest=r[1],r[2],r[3],r[4],r[5]
       if type(npc)=="number" and type(x)=="number" and type(y)=="number"
         and x>=0 and x<=100 and y>=0 and y<=100 and type(name)=="string" then
         records[#records+1]={
           id=("rare:%d:%d:%.2f:%.2f"):format(mapID,npc,x,y),
           mapID=mapID,x=x,y=y,name=name,category="Rare",npcID=npc,
+          questID=type(quest)=="number" and quest>0 and quest or nil,
           source="AllTheThings (MIT; via MapHub)",
           description="Documented possible spawn. Presence, phase and availability are not confirmed."
         }
@@ -76,6 +79,26 @@ function GHN:GetZoneDiscoveries(mapID)
     rareIndex[mapID]=records
   end
   for _,r in ipairs(rareIndex[mapID]) do push(r) end
+  -- Treasures for every expansion (Classic through Midnight).
+  if not treasureIndex[mapID] then
+    local records={}
+    local byMap=GHN.WorldTreasureLocationsByMap
+    for _,r in ipairs(type(byMap)=="table" and byMap[mapID] or {}) do
+      local obj,x,y,name,quest=r[1],r[2],r[3],r[4],r[5]
+      if type(obj)=="number" and type(x)=="number" and type(y)=="number"
+        and x>=0 and x<=100 and y>=0 and y<=100 and type(name)=="string" then
+        records[#records+1]={
+          id=("treasure:%d:%d:%.2f:%.2f"):format(mapID,obj,x,y),
+          mapID=mapID,x=x,y=y,name=name,category="Treasure",objectID=obj,
+          questID=type(quest)=="number" and quest>0 and quest or nil,
+          source="AllTheThings (MIT)",
+          description="Documented treasure location. Some need a key, quest or puzzle first; looted ones are marked visited when WoW reports them done."
+        }
+      end
+    end
+    treasureIndex[mapID]=records
+  end
+  for _,r in ipairs(treasureIndex[mapID]) do push(r) end
   return items
 end
 function GHN:DiscoveryKey(r)

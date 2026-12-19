@@ -67,7 +67,7 @@ Do not mistake a documented possible spawn point for an enemy that is currently 
 Real in-client testing and full-world audit remain pending.
 
 
-Gear Hunter Navigator v0.5.7 Data/AllRares.lua:
+Gear Hunter Navigator v0.5.7 Data/AllRares.lua and Data/AllTreasures.lua:
 Rare spawn coordinates for every expansion, extracted from AllTheThings
 (https://github.com/ATTWoWAddon/AllTheThings), .contrib/.db/standard/02 - Outdoor Zones,
 under the MIT License reproduced above. Copyright (c) AllTheThings WoW Addon contributors.
