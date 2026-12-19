@@ -77,7 +77,9 @@ function GHN:ScanLiveVignettes()
       local name = plain(info.name)
       if kind and type(name) == "string" and name ~= "" then present[norm(name)] = true end
       if kind and type(name) == "string" and name ~= "" and (kind == "Rare" or db.treasureAlerts) then
-        local key = tostring(plain(info.vignetteID) or name) .. ":" .. tostring(plain(info.objectGUID) or guid)
+        -- One alert per rare/treasure name: some rares move or respawn their
+        -- minimap marker with a new GUID, which used to repeat the alert.
+        local key = kind .. ":" .. norm(name)
         local x, y
         if mapID and C_VignetteInfo.GetVignettePosition then
           local pos = call(C_VignetteInfo.GetVignettePosition, guid, mapID)
@@ -91,7 +93,10 @@ function GHN:ScanLiveVignettes()
           announce(kind, name, mapID, x, y)
           -- Rares get the map pin and arrow straight away (treasures don't,
           -- so a chest never steals the pin from a rare). /ghrare re-pins.
-          if kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and self.PlaceMapPin then
+          if kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and InCombatLockdown and InCombatLockdown() then
+            -- Map pins can't be placed mid-fight; drop it as soon as combat ends.
+            self.pendingAutoPin = {name = name, mapID = mapID, x = x, y = y}
+          elseif kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and self.PlaceMapPin then
             local ok = self:PlaceMapPin(mapID, x, y, name, false)
             if ok then self:RememberAutoPin(name, mapID, x, y) end
             if ok and DEFAULT_CHAT_FRAME then
@@ -171,6 +176,18 @@ function GHN:IsDiscoveryLive(record)
   local live = self.liveDiscoveries[norm(record.name)]
   return live ~= nil and (GetTime and GetTime() or 0) - live.time < 300
 end
+
+local regen = CreateFrame("Frame")
+regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+regen:SetScript("OnEvent", function()
+  local p = GHN.pendingAutoPin
+  GHN.pendingAutoPin = nil
+  if p and GHN.PlaceMapPin and GHN.liveDiscoveries[norm(p.name)] then
+    local ok = GHN:PlaceMapPin(p.mapID, p.x, p.y, p.name, false)
+    if ok then GHN:RememberAutoPin(p.name, p.mapID, p.x, p.y) end
+  end
+  GHN:ScanLiveVignettes()
+end)
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("VIGNETTE_MINIMAP_UPDATED")
