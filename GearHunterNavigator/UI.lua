@@ -432,7 +432,7 @@ function GHN:Select(tab)
   self.db.tab=tab
   if self.mainCenter and self.mainRight then
     self.mainCenter:SetWidth((tab=="Character" or tab=="Gear Hunter" or tab=="Quests" or tab=="Reputation" or tab=="Collections" or tab=="Dungeons & Raids" or tab=="Achievements") and 1102 or 716)
-    self.mainRight:SetShown(tab~="Character" and tab~="Gear Hunter" and tab~="Quests" and tab~="Reputation" and tab~="Collections" and tab~="Achievements")
+    self.mainRight:SetShown(tab~="Character" and tab~="Gear Hunter" and tab~="Quests" and tab~="Reputation" and tab~="Collections" and tab~="Dungeons & Raids" and tab~="Achievements")
   end
   for name,p in pairs(self.pages)do if name==tab then p:Show()else p:Hide()end end
   if self.navigatorDiscoveryLegend then self.navigatorDiscoveryLegend:SetShown(tab=="Map") end
@@ -1119,7 +1119,7 @@ function GHN:CreateProgressPage(tab,title,subtitle)
  -- Keep the search hint inside the input, but don't let it cover typed text.
  -- This also makes an otherwise empty dark search box recognizable.
  local searchHint=Txt(card,tab=="Collections" and "Search mounts and toys..." or
-   (tab=="Quests" and "Search active quests..." or "Search factions..."),
+   (tab=="Quests" and "Search active quests..." or tab=="Dungeons & Raids" and "Search any dungeon or raid..." or "Search factions..."),
    35,-109,360,18,12,C.dim,false)
  local function UpdateSearchHint()
    searchHint:SetShown((input:GetText() or "")=="" and not input:HasFocus())
