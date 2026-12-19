@@ -149,10 +149,12 @@ local function RefreshAfterItemData()
   if not GHN.db then return end
   GHN.gearTooltipCache={}
   GHN.gearScanDirty=true
-  GHN.characterModelNeedsRefresh=true
+  -- Item data arriving doesn't change how you look. Only reload the 3D model
+  -- when gear or spec actually changed (flag set by the event below);
+  -- reloading it on every item/bag event made the character blink.
   if not (GHN.frame and GHN.frame:IsShown()) then return end
   if GHN.db.tab == "Character" then
-    GHN:Safe("CharacterChanged",function()GHN:RefreshCharacterStage(true);GHN:Refresh()end)
+    GHN:Safe("CharacterChanged",function()GHN:RefreshCharacterStage();GHN:Refresh()end)
   elseif GHN.db.tab == "Gear" then
     GHN:Safe("GearChange",function()GHN:Refresh()end)
   end
@@ -207,7 +209,9 @@ event:SetScript("OnEvent", function(_, name, arg1, arg2)
   elseif (name == "BAG_UPDATE_DELAYED" or name == "PLAYER_EQUIPMENT_CHANGED" or name == "PLAYER_SPECIALIZATION_CHANGED" or (name == "UNIT_MODEL_CHANGED" and arg1 == "player")) and GHN.db then
     -- A gear-set swap fires one event per slot; refresh the page once.
     GHN.gearScanDirty=true
-    GHN.characterModelNeedsRefresh=true
+    if name == "PLAYER_EQUIPMENT_CHANGED" or name == "PLAYER_SPECIALIZATION_CHANGED" then
+      GHN.characterModelNeedsRefresh=true
+    end
     QueueItemRefresh()
   elseif (name == "QUEST_LOG_UPDATE" or name == "UPDATE_FACTION" or name == "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" or name == "TOYS_UPDATED" or name == "NEW_TOY_ADDED") and GHN.db then
     local current=GHN.db.tab
