@@ -79,13 +79,20 @@ function GHN:CaptureVendorGear()
   if not (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) then return nil end
   local num=call(GetMerchantNumItems)
   if type(num)~="number" then return 0 end
-  local vendor=call(UnitName,"npc") or call(UnitName,"target") or "Unidentified vendor"
+  -- In delves/instances WoW returns "secret" names that addons may not read
+  -- or compare; treat those as unknown instead of erroring.
+  local function plain(v)
+    if v==nil or (issecretvalue and issecretvalue(v)) then return nil end
+    return v
+  end
+  local vendor=plain(call(UnitName,"npc")) or plain(call(UnitName,"target")) or "Unidentified vendor"
   local map,x,y=position()
   local captured=0
   local keyName=(tostring(vendor):lower():gsub("[^%w]","_"))
   for i=1,math.min(num,300) do
-    local link=call(GetMerchantItemLink,i)
+    local link=plain(call(GetMerchantItemLink,i))
     local label,_,price,_,_,_,extended=call(GetMerchantItemInfo,i)
+    price=plain(price);extended=plain(extended)
     if link and self:RememberObservedGear(link,{type="Vendor",name=vendor,
       key="vendor:"..keyName..":"..tostring(map or "unknown"),mapID=map,x=x,y=y,
       price=type(price)=="number" and price or nil,extendedCost=extended==true}) then captured=captured+1 end

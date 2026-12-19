@@ -14,6 +14,7 @@ Built on v0.5.6. Fixes from an in-game test on a level 90 Vengeance Demon Hunter
 - Item level gains are re-read once WoW has the item cached, so they match the tooltip.
 - Hunt List shows real item names instead of "Item #1234".
 - Gear Search shows the difficulty of each result.
+- Fixed two Lua errors when talking to a vendor inside a delve or instance ("attempt to index a secret string value"): hidden vendor names are now treated as unknown.
 - The bottom list row is no longer covered by the scan bar.
 
 New:

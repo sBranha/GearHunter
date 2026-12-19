@@ -74,19 +74,24 @@ end
 function GH:CaptureMerchantGear()
     if not self.db or not (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) or
         type(GetMerchantNumItems)~="function" or type(GetMerchantItemLink)~="function" then return nil end
-    local name=(UnitName and (UnitName("npc") or UnitName("target"))) or "Unknown vendor"
+    local function plain(v)
+        if v==nil or (issecretvalue and issecretvalue(v)) then return nil end
+        return v
+    end
+    local name=(UnitName and (plain(UnitName("npc")) or plain(UnitName("target")))) or "Unknown vendor"
     local map,x,y=vendorPosition()
     local ok,n=pcall(GetMerchantNumItems)
     if not ok or type(n)~="number" then return 0 end
     local count=0
     for i=1,math.min(n,300) do
         local success,link=pcall(GetMerchantItemLink,i)
-        if success and link then
+        link=success and plain(link) or nil
+        if link then
             local id=getItemID(link)
             local price,extendedCost,itemName
             if type(GetMerchantItemInfo)=="function" then
                 local worked,n,_,cost,_,_,_,additional=pcall(GetMerchantItemInfo,i)
-                if worked then itemName=n;price=cost;extendedCost=additional==true end
+                if worked then itemName=plain(n);price=plain(cost);extendedCost=plain(additional)==true end
             end
             local sourceID=tostring(name):lower():gsub("[^%w]","_")
             if id and record(self,link,{sourceType="Vendor",vendorName=name,itemName=itemName,
