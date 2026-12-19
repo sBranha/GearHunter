@@ -1,3 +1,8 @@
+# Gear Hunter Navigator v0.5.8
+
+- Rare alerts now drop the map pin and arrow on the rare automatically when it pops (treasures still use /ghrare). Turn this off or on with /ghrare autopin.
+- When you kill that rare, the pin is removed automatically (it stays if you just fly away while the rare is still up, or if you set a different pin yourself).
+
 # Gear Hunter Navigator v0.5.7
 
 Built on v0.5.6. Fixes from an in-game test on a level 90 Vengeance Demon Hunter.
