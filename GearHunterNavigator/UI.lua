@@ -1284,7 +1284,12 @@ function GHN:RefreshProgressPage()
    if r then
      local label
      if tab=="Quests" then
-       label=(r.acceptedAt and "NEW  " or "")..(r.complete and "READY  " or "ACTIVE  ").."["..tostring(r.level or "?").."] "..r.name
+       if r.notStarted then
+         local mi=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(r.startMap)
+         label="NOT STARTED  "..r.name.."  |  "..((mi and mi.name) or "?")
+       else
+         label=(r.acceptedAt and "NEW  " or "")..(r.complete and "READY  " or "ACTIVE  ").."["..tostring(r.level or "?").."] "..r.name
+       end
      elseif tab=="Reputation" then
        label=r.name.."  |  "..r.label..(r.accountWide and " (Warband)" or "")
      elseif tab=="Dungeons & Raids" then
@@ -1309,7 +1314,11 @@ function GHN:RefreshProgressPage()
        "No matching mounts or toys. Switch the collection filter, or change your Toy Box filters.") or "Select an entry.")
    return
  end
- if tab=="Quests" then
+ if tab=="Quests" and selected.notStarted then
+   local mi=C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(selected.startMap)
+   view.detail:SetText(selected.name.."\nQuest ID: "..selected.id.."\n\nNOT PICKED UP YET\nStarts in "..((mi and mi.name) or "?")..
+     string.format(" at %.1f, %.1f",selected.startX or 0,selected.startY or 0)..".\n\n"..(view.questHelp or "I'M STUCK - SHOW ME WHERE pins where it starts."))
+ elseif tab=="Quests" then
    local lines={selected.name,"Quest ID: "..selected.id.."  |  Suggested level: "..tostring(selected.level),
       selected.complete and "READY TO TURN IN" or "ACTIVE QUEST", ""}
    if #selected.objectives>0 then

@@ -303,10 +303,12 @@ local function checkUnit(unit)
   if not unit or not UnitExists or not call(UnitExists, unit) then return end
   if call(UnitIsPlayer, unit) or call(UnitIsDead, unit) or call(UnitPlayerControlled, unit) then return end
   local class = plain(call(UnitClassification, unit))
-  if class ~= "rare" and class ~= "rareelite" then return end
   local guid = plain(call(UnitGUID, unit))
   local name = plain(call(UnitName, unit))
   if type(name) ~= "string" or name == "" then return end
+  -- WoW doesn't always say "rare" (or hides it); a name on this zone's rare
+  -- list counts too.
+  if class ~= "rare" and class ~= "rareelite" and not GHN:IsKnownRareHere(name) then return end
   if guid then
     if seenUnits[guid] then return end
     seenUnits[guid] = true
@@ -324,12 +326,43 @@ local function checkUnit(unit)
 end
 GHN.CheckRareUnit = checkUnit
 
+local rareNames, rareNamesMap = nil, nil
+function GHN:IsKnownRareHere(name)
+  local mapID = C_Map and call(C_Map.GetBestMapForUnit, "player")
+  if not mapID then return false end
+  if rareNamesMap ~= mapID then
+    rareNames, rareNamesMap = {}, mapID
+    for _, r in ipairs((GHN.WorldRareLocationsByMap or {})[mapID] or {}) do
+      if type(r[4]) == "string" then rareNames[norm(r[4])] = true end
+    end
+  end
+  return rareNames[norm(name)] == true
+end
+
+-- Also sweep every visible nameplate and the soft-target units every few
+-- seconds: a nameplate that appeared before /reload, or while alerts were
+-- busy, never sends the "added" event again.
+local SOFT = {"target", "mouseover", "softenemy", "softinteract", "focus"}
+function GHN:SweepRareUnits()
+  for _, u in ipairs(SOFT) do pcall(checkUnit, u) end
+  if C_NamePlate and C_NamePlate.GetNamePlates then
+    for _, plate in ipairs(call(C_NamePlate.GetNamePlates) or {}) do
+      local token = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+      if token then pcall(checkUnit, token) end
+    end
+  end
+end
+if C_Timer and C_Timer.NewTicker then
+  C_Timer.NewTicker(2, function() GHN:SweepRareUnits() end)
+end
+
 local function livingRareName(unit)
   if not call(UnitExists, unit) or call(UnitIsDead, unit) then return nil end
   local class = plain(call(UnitClassification, unit))
-  if class ~= "rare" and class ~= "rareelite" then return nil end
   local name = plain(call(UnitName, unit))
-  return type(name) == "string" and name ~= "" and name or nil
+  if type(name) ~= "string" or name == "" then return nil end
+  if class ~= "rare" and class ~= "rareelite" and not GHN:IsKnownRareHere(name) then return nil end
+  return name
 end
 function GHN:AddVisibleRareUnits(present)
   local units = {"target", "mouseover"}
@@ -349,10 +382,12 @@ local np = CreateFrame("Frame")
 np:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 np:RegisterEvent("PLAYER_TARGET_CHANGED")
 np:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+np:RegisterEvent("PLAYER_SOFT_ENEMY_CHANGED")
 np:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 np:SetScript("OnEvent", function(_, event, unit)
   if event == "ZONE_CHANGED_NEW_AREA" then wipe(seenUnits) return end
   if event == "PLAYER_TARGET_CHANGED" then unit = "target"
-  elseif event == "UPDATE_MOUSEOVER_UNIT" then unit = "mouseover" end
+  elseif event == "UPDATE_MOUSEOVER_UNIT" then unit = "mouseover"
+  elseif event == "PLAYER_SOFT_ENEMY_CHANGED" then unit = "softenemy" end
   pcall(checkUnit, unit)
 end)

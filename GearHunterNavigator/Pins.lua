@@ -102,8 +102,16 @@ function GHN:LocateQuest(questID)
   return mapID and {mapID=mapID,kind="zone"} or nil
 end
 
+-- Where a quest starts (giver or object), from Data/QuestStarts.lua.
+function GHN:PinQuestStart(questID,label)
+  local st=type(self.QuestStarts)=="table" and self.QuestStarts[questID]
+  if not st then return false,"No start location on file for this quest." end
+  local ok,msg=self:PlaceMapPin(st[1],st[2]/100,st[3]/100,(label or st[4]).." (start)",true)
+  return ok,msg
+end
 function GHN:PinQuest(quest)
   if not quest or not quest.id then return false,"Select one of your active quests first." end
+  if quest.notStarted then return self:PinQuestStart(quest.id,quest.name) end
   if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then pcall(C_SuperTrack.SetSuperTrackedQuestID,quest.id) end
   local where=self:LocateQuest(quest.id)
   if where and where.x then
@@ -116,6 +124,11 @@ function GHN:PinQuest(quest)
     if self.frame and self.frame:IsShown() then self.frame:Hide() end
     if type(OpenWorldMap)=="function" then pcall(OpenWorldMap,where.mapID) end
     return true,"WoW has no exact spot for this quest; the quest is tracked and the map is open on "..mapName(where.mapID).."."
+  end
+  -- WoW gave nothing: the quest giver is usually also where it's turned in.
+  if type(self.QuestStarts)=="table" and self.QuestStarts[quest.id] then
+    local ok,msg=self:PinQuestStart(quest.id,quest.name)
+    if ok then return ok,(msg or "").." (WoW had no spot; pinned the quest giver.)" end
   end
   return false,"WoW has no map location for this quest. It's tracked now; check the quest text in your log."
 end
@@ -222,4 +235,26 @@ function GHN:PinMount(mount,guide)
       (where.what and (": look for "..where.what) or "").."."
   end
   return ok,msg
+end
+
+-- /ghquest <name>: pin where a quest starts.
+SLASH_GHQUEST1="/ghquest"
+SlashCmdList.GHQUEST=function(msg)
+  local say=function(t) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r "..t) end end
+  msg=type(msg)=="string" and msg:match("^%s*(.-)%s*$") or ""
+  if #msg<3 then say("Type /ghquest and part of a quest name, like /ghquest frontier.");return end
+  local q=msg:lower()
+  local hits={}
+  for qid,st in pairs(GHN.QuestStarts or {}) do
+    if st[4]:lower():find(q,1,true) and not (C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and call(C_QuestLog.IsQuestFlaggedCompleted,qid)==true) then hits[#hits+1]={qid,st} end
+  end
+  if #hits==0 then say("No quest found named like \""..msg.."\".");return end
+  table.sort(hits,function(a,b)
+    local ea,eb=a[2][4]:lower()==q,b[2][4]:lower()==q
+    if ea~=eb then return ea end
+    return a[2][4]<b[2][4]
+  end)
+  local _,text=GHN:PinQuestStart(hits[1][1],hits[1][2][4])
+  say(text or ("Pinned "..hits[1][2][4]))
+  if #hits>1 then say((#hits-1).." more quests match; be more specific to pick another.") end
 end

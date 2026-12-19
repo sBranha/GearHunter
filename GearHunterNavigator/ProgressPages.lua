@@ -56,6 +56,7 @@ function GHN:ReadActiveQuests(search)
    end
  end
  table.sort(results,function(a,b)
+   if a.notStarted~=b.notStarted then return not a.notStarted end
    if (a.acceptedAt or b.acceptedAt) and a.acceptedAt~=b.acceptedAt then return (a.acceptedAt or -1)>(b.acceptedAt or -1) end
    if a.complete~=b.complete then return a.complete end
    if a.campaign~=b.campaign then return a.campaign end
@@ -64,6 +65,22 @@ function GHN:ReadActiveQuests(search)
    if da~=db then return da<db end
    return a.name<b.name
  end)
+ -- Searching also finds quests you haven't picked up yet (from the quest
+ -- start list), so I'M STUCK can pin where they start.
+ if type(search)=="string" and #search>=3 and type(GHN.QuestStarts)=="table" then
+   local have,extra={},{}
+   for _,r in ipairs(results) do have[r.id]=true end
+   local done=C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+   for qid,st in pairs(GHN.QuestStarts) do
+     if not have[qid] and matches(st[4],search) and not (done and read(done,qid)==true) then
+       extra[#extra+1]={id=qid,name=st[4],level=0,complete=false,objectives={},remaining=0,
+         notStarted=true,startMap=st[1],startX=st[2],startY=st[3]}
+       if #extra>=60 then break end
+     end
+   end
+   table.sort(extra,function(a,b) return a.name<b.name end)
+   for _,r in ipairs(extra) do results[#results+1]=r end
+ end
  return results,nil
 end
 function GHN:ReadReputations(search)
@@ -163,6 +180,7 @@ function GHN:ReadCollectionItems(collectionType,onlyCollected,search)
 end
 function GHN:QuestHelp(quest)
  if not quest then return "Select one of your active quests first." end
+ if quest.notStarted then return "You haven't picked this quest up yet. I'M STUCK pins where it starts." end
  if quest.complete then
    return "All tracked objectives are complete. Follow the quest's return marker and speak to its quest giver to turn it in."
  end

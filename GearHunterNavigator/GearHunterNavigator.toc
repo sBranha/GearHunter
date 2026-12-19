@@ -2,7 +2,7 @@
 ## Title: |cffd6bb78Gear Hunter Navigator|r |cffaaaaaa(0.5.8)|r
 ## Notes: One addon: original Gear Hunter UI inside Navigator; plus mounts, upgrade discovery, and rare/treasure maps.
 ## Author: Gear Hunter Project
-## Version: 0.5.8
+## Version: 0.5.9
 ## SavedVariables: GearHunterNavigatorDB
 ## AddonCompartmentFunc: GearHunterNavigator_OnAddonCompartmentClick
 ## IconTexture: Interface\AddOns\GearHunterNavigator\Art\UIIcons\map.tga
@@ -53,6 +53,7 @@ MapDiscoveryPins.xml
 AchievementTreasures.lua
 AlertSettings.lua
 Data/Holidays.lua
+Data/QuestStarts.lua
 Events.lua
 ProgressPages.lua
 Achievements.lua

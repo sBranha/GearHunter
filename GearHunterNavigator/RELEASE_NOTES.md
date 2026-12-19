@@ -1,3 +1,8 @@
+# Gear Hunter Navigator v0.5.9
+
+- Quest starts: search the Quests page for any quest, even one you haven't picked up ("NOT STARTED" rows), and I'M STUCK pins where it starts. /ghquest <name> does the same from chat. About 26,000 quests from every expansion. If WoW has no spot for a quest in your log, the quest giver is pinned instead.
+- Low-level rares that WoW doesn't flag as rare are now recognized by name from the zone's rare list, and nameplates are rechecked every couple of seconds, so you don't have to click them first.
+
 # Gear Hunter Navigator v0.5.8
 
 - Rares with no minimap skull (lots of Classic and older rares, like Grizzled Ben) are now spotted from their nameplate, or when you target or mouse over them, and get the same alert and automatic map pin.
