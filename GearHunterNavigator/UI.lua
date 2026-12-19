@@ -1489,7 +1489,7 @@ local function BuildNavigatorUI(self)
     -- The eight approved icon styles are an actual clickable legend in-game,
     -- not a preview image. This legend is visible only on the Map page.
     local legend=CreateFrame("Frame",nil,area,"BackdropTemplate")
-    legend:SetSize(133,187)
+    legend:SetSize(133,209)
     legend:SetPoint("TOPRIGHT",area,"TOPRIGHT",-2,-3)
     legend:SetFrameLevel(area:GetFrameLevel()+18)
     legend:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=9})

@@ -113,7 +113,7 @@ local function installFilters(map)
  btn:SetText("Navigator Icons")
  map.GHNPinFilters=btn
  local menu=CreateFrame("Frame",nil,map,"BackdropTemplate")
- menu:SetSize(221,304);menu:SetPoint("TOPRIGHT",map,"TOPRIGHT",-10,-62)
+ menu:SetSize(221,334);menu:SetPoint("TOPRIGHT",map,"TOPRIGHT",-10,-62)
  menu:SetFrameStrata("DIALOG")
  menu:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=12})
  menu:SetBackdropColor(.025,.050,.083,.98);menu:Hide()
@@ -133,7 +133,7 @@ local function installFilters(map)
   NAV.worldMapIconFilters[key]=b
  end
  local hide=CreateFrame("CheckButton",nil,menu,"UICheckButtonTemplate")
- hide:SetPoint("TOPLEFT",10,-256)
+ hide:SetPoint("TOPLEFT",10,-286)
  if hide.text then hide.text:SetText("Hide visited") end
  hide:SetChecked(NAV.mapPinHideVisited)
  NAV.worldMapHideVisitedCheck=hide

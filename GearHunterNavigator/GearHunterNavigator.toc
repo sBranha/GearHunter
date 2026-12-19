@@ -9,6 +9,7 @@
 Core.lua
 Pins.lua
 RareAlerts.lua
+FishingDebris.lua
 Data/CuratedLocations.lua
 Data/ExpandedLocations.lua
 Data/WorldwideRares.lua

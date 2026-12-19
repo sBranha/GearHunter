@@ -12,12 +12,14 @@ NAV.discoveryIconTypes = {
   {key="Quest", label="Quests"},
   {key="Vendor", label="Vendors"},
   {key="FlightPath", label="Flight Paths"},
+  {key="Debris", label="Fishing Debris"},
 }
 NAV.discoveryIconTextures = {
   Rare=root.."Rare.tga", Treasure=root.."Treasure.tga",
   EliteRare=root.."EliteRare.tga", WorldBoss=root.."WorldBoss.tga",
   Secret=root.."Secret.tga", Quest=root.."Quest.tga",
   Vendor=root.."Vendor.tga", FlightPath=root.."FlightPath.tga",
+  Debris="Interface\\Icons\\INV_Crate_02",
 }
 local aliases = {
   ["rare"]="Rare",["rares"]="Rare",
@@ -28,6 +30,7 @@ local aliases = {
   ["quest"]="Quest",["quests"]="Quest",
   ["vendor"]="Vendor",["vendors"]="Vendor",
   ["flightpath"]="FlightPath",["flightpaths"]="FlightPath",
+  ["debris"]="Debris",["fishingdebris"]="Debris",
 }
 function NAV:DiscoveryCategoryKey(category)
   if type(category)~="string" then return nil end

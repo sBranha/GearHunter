@@ -1,5 +1,7 @@
 # Gear Hunter Navigator v0.5.8
 
+- Fishing debris spots: every time you fish crates, bottles or salvage out of a debris pool (Floating Debris, Wreckage, Driftwood...), that spot is saved and shown on the world map and Map page as a crate icon, with its own filter. Fish pools are ignored. /ghdebris saves the spot you're standing on by hand.
+- Rare alerts: one alert per rare (no repeats when its marker changes); a rare found mid-fight is pinned when combat ends.
 - Rare alerts now drop the map pin and arrow on the rare automatically when it pops (treasures still use /ghrare). Turn this off or on with /ghrare autopin.
 - When you kill that rare, the pin is removed automatically (it stays if you just fly away while the rare is still up, or if you set a different pin yourself).
 
