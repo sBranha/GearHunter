@@ -53,13 +53,14 @@ local function announce(kind, name, mapID, x, y)
   end
   local color = kind == "Rare" and "|cffff5555" or "|cffffd200"
   local text = color .. (kind == "Rare" and "Rare up: " or "Treasure nearby: ") .. "|r" .. name .. where
-  if DEFAULT_CHAT_FRAME then
+  local opt = function(k) if GHN.AlertOption then return GHN:AlertOption(k) end return true end
+  if DEFAULT_CHAT_FRAME and opt("alertChat") then
     DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r " .. text .. (kind == "Rare" and "" or "  |cff9aa7b8(/ghrare to pin it)|r"))
   end
-  if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo then
+  if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo and opt("alertBanner") then
     pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo["RAID_WARNING"])
   end
-  if PlaySound and SOUNDKIT then
+  if PlaySound and SOUNDKIT and opt("alertSound") then
     pcall(PlaySound, kind == "Rare" and (SOUNDKIT.RAID_WARNING or 8959) or (SOUNDKIT.UI_EPICLOOT_TOAST or 8959), "Master")
   end
 end
@@ -84,7 +85,7 @@ function GHN:ReportLiveFind(kind, name, mapID, x, y)
   elseif kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and self.PlaceMapPin then
     local ok = self:PlaceMapPin(mapID, x, y, name, false)
     if ok then self:RememberAutoPin(name, mapID, x, y) end
-    if ok and DEFAULT_CHAT_FRAME then
+    if ok and DEFAULT_CHAT_FRAME and (not GHN.AlertOption or GHN:AlertOption("alertChat")) then
       DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Map pin set on " .. name .. ". Follow the arrow.")
     end
   end
@@ -168,7 +169,7 @@ function GHN:ClearAutoPin(reason)
   if self.RefreshMapDiscoveryPins then self:RefreshMapDiscoveryPins() end
   if not sameWaypoint(p) then return end  -- you set a different pin since; leave it
   if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
-  if DEFAULT_CHAT_FRAME then
+  if DEFAULT_CHAT_FRAME and (not GHN.AlertOption or GHN:AlertOption("alertChat")) then
     DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r " .. p.name .. " " .. reason .. " - map pin removed.")
   end
 end

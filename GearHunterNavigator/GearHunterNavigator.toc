@@ -51,6 +51,7 @@ GearEngineBridge.lua
 MapDiscoveryPins.lua
 MapDiscoveryPins.xml
 AchievementTreasures.lua
+AlertSettings.lua
 ProgressPages.lua
 Achievements.lua
 UI.lua
