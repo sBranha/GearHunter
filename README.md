@@ -21,7 +21,7 @@
 
 This repository contains `GearHunterNavigator/` and an automated `publish-navigator.yml` GitHub Actions workflow. Releases use the tag scheme `navigator-vX.Y.Z`, include the complete one-folder ZIP, and generate a SHA-256 checksum. The release build reuses the Gear Hunter artwork already in this repository's history and generates optimized WoW BLP textures. Earlier releases (for example v0.4.7) was built by [GitHub Actions](https://github.com/sBranha/GearHunter/actions).
 
-**Website update package:** [GearHunter.net v2.0.38 unified Navigator updater ZIP](https://github.com/sBranha/GearHunter/raw/refs/heads/main/website-updates/GearHunter-Website-UPDATE-v2.0.38-UNIFIED-NAVIGATOR.zip). It is for the GearHunter.net admin Website Updater and is separate from the WoW addon ZIP. The site update must be installed on DreamHost before its public pages change.
+**Website update package:** [GearHunter.net v2.0.39 updater ZIP for Navigator v0.5.7](https://github.com/sBranha/GearHunter/raw/refs/heads/main/website-updates/GearHunter-Website-UPDATE-v2.0.39-NAVIGATOR-0.5.7.zip). It is for the GearHunter.net admin Website Updater and is separate from the WoW addon ZIP. The site update must be installed on DreamHost before its public pages change.
 
 ## Archived standalone addons
 
