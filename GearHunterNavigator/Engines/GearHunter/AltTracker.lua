@@ -1,4 +1,7 @@
 -- Gear Hunter v0.10.9 - account-wide alt snapshots.
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
 -- Other characters are never queried live. Snapshots update only when played.
 local addonName, NAV = ...
 local GH = NAV.GearEngine

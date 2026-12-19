@@ -1,4 +1,12 @@
 -- Gear Hunter v0.10.3: additional gear origins seen in the LIVE Blizzard client.
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+local GetMerchantItemInfo = GetMerchantItemInfo or (C_MerchantFrame and C_MerchantFrame.GetItemInfo and function(index)
+  local info=C_MerchantFrame.GetItemInfo(index)
+  if type(info)~="table" then return nil end
+  return info.name,info.texture,info.price,info.stackCount,info.numAvailable,info.isPurchasable,info.isUsable,info.hasExtendedCost
+end)
 -- An observation is NOT a claim that this is every possible item/source in WoW.
 -- It only records equipment the user encounters in an open Blizzard UI.
 local addonName, NAV = ...

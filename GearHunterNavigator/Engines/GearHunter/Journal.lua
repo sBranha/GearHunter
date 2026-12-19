@@ -174,6 +174,10 @@ function GH:StartJournalScan()
         return
     end
     if self.scanRunning then self:CancelJournalScan(); return end
+    -- Only one Encounter Journal scan may run at a time (see JournalLoot.lua).
+    if NAV.StopJournalUpgradeScan and NAV:StopJournalUpgradeScan("Stopped so Gear Hunter's journal scan can run.") then
+        self:Print("Stopped the Gear page journal scan so this scan can use the Encounter Journal.")
+    end
     self.firstScanStarted=true
     if EncounterJournal and EncounterJournal.IsShown and EncounterJournal:IsShown() then
         self:Print("Close the Adventure Guide before scanning.");return

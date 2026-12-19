@@ -1,4 +1,8 @@
 -- Gear Hunter 0.10.4 - Transmog Hunter
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+local GetItemIcon = GetItemIcon or (C_Item and C_Item.GetItemIconByID)
 -- Retail collection-based appearance browser, collection-state filters and
 -- persistent appearance goals. No network/Wowhead queries or invented sources.
 local addonName, NAV = ...

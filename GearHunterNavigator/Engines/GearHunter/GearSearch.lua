@@ -1,4 +1,7 @@
 -- Gear Hunter v0.10.3: local gear encyclopedia + in-game source observations.
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
 -- This never connects to Wowhead or to the internet. Sources must come from
 -- Blizzard's Encounter Journal; external Wowhead URLs are copyable references.
 local addonName, NAV = ...

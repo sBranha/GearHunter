@@ -2,8 +2,20 @@ local ADDON,NAV=...
 local provider
 NAV.mapPinHideVisited=false
 
-GHNDiscoveryPinMixin=CreateFromMixins(MapCanvasPinMixin)
+-- Blizzard's map canvas code may not be loaded yet when this file runs, so the
+-- base pin methods are copied in later by AdoptMapCanvasPinMixin (before any
+-- pin is created). Our own methods always take priority over the base ones.
+GHNDiscoveryPinMixin={}
+local function AdoptMapCanvasPinMixin(target)
+ if type(MapCanvasPinMixin)~="table" then return false end
+ for k,v in pairs(MapCanvasPinMixin) do
+  if target[k]==nil then target[k]=v end
+ end
+ return true
+end
+NAV.AdoptMapCanvasPinMixin=AdoptMapCanvasPinMixin
 function GHNDiscoveryPinMixin:OnLoad()
+ if MapCanvasPinMixin and MapCanvasPinMixin.OnLoad then MapCanvasPinMixin.OnLoad(self) end
  self:SetSize(22,22)
  self.caption=self:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
  self.caption:SetPoint("LEFT",self,"RIGHT",3,0)
@@ -31,13 +43,26 @@ function GHNDiscoveryPinMixin:OnMouseEnter()
  GameTooltip:Show()
 end
 function GHNDiscoveryPinMixin:OnMouseLeave() if GameTooltip then GameTooltip:Hide() end end
+-- Map canvas pins receive clicks through OnMouseClickAction on current Retail;
+-- OnClick is kept for clients that still call it. A short guard stops one
+-- click from being handled twice (which would undo a visited toggle).
 function GHNDiscoveryPinMixin:OnClick(button)
  if not self.record then return end
+ local now=GetTime and GetTime() or 0
+ if self.lastClickAt and now-self.lastClickAt<0.2 then return end
+ self.lastClickAt=now
  if button=="RightButton" then
    NAV:ToggleDiscoveryVisited(self.record)
    NAV:RefreshMapDiscoveryPins()
    if NAV.RefreshDiscoveries then NAV:RefreshDiscoveries() end
  else NAV:SetDiscoveryWaypoint(self.record) end
+end
+function GHNDiscoveryPinMixin:OnMouseClickAction(button)
+ self:OnClick(button)
+end
+function GHNDiscoveryPinMixin:OnMouseUp(button,upInside)
+ if upInside==false then return end
+ self:OnClick(button)
 end
 local function getPins(id)
  local found={}
@@ -82,19 +107,31 @@ local function installFilters(map)
  hide:SetPoint("TOPLEFT",10,-256)
  if hide.text then hide.text:SetText("Hide visited") end
  hide:SetChecked(NAV.mapPinHideVisited)
+ NAV.worldMapHideVisitedCheck=hide
  hide:SetScript("OnClick",function(w)
-   NAV.mapPinHideVisited=w:GetChecked()
-   NAV.discoveryHideVisited=NAV.mapPinHideVisited
-   if NAV.db then NAV.db.discoveryHideVisited=NAV.mapPinHideVisited end
-   NAV:RefreshMapDiscoveryPins()
-   if NAV.RefreshDiscoveries then NAV:RefreshDiscoveries() end
+   NAV:SetHideVisited(w:GetChecked())
  end)
  btn:SetScript("OnClick",function()menu:SetShown(not menu:IsShown())end)
+end
+-- One saved Hide Visited setting shared by the world map and Navigator's Map page.
+function NAV:SetHideVisited(hide)
+ hide=hide==true
+ self.mapPinHideVisited=hide
+ self.discoveryHideVisited=hide
+ if self.db then self.db.discoveryHideVisited=hide end
+ if self.worldMapHideVisitedCheck then self.worldMapHideVisitedCheck:SetChecked(hide) end
+ self.discoveryPage=1
+ self:RefreshMapDiscoveryPins()
+ if self.RefreshDiscoveries then self:RefreshDiscoveries() end
 end
 function NAV:InstallMapDiscoveryPins()
  local map=WorldMapFrame
  self:InitializeDiscoveryFilters()
  if not (map and map.AddDataProvider and MapCanvasDataProviderMixin) then return false end
+ if not AdoptMapCanvasPinMixin(GHNDiscoveryPinMixin) then
+  self:Log("MAP_PINS","World map pin support is not loaded yet; pins will be added when the map loads.")
+  return false
+ end
  if not provider then
   provider=CreateFromMixins(MapCanvasDataProviderMixin)
   function provider:RemoveAllData()

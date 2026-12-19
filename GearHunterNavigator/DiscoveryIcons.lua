@@ -52,6 +52,9 @@ function NAV:InitializeDiscoveryFilters()
     local saved=self.db.discoveryPinFilters[category.key]
     if saved~=nil then self.mapPinVisible[category.key]=(saved==true) end
   end
+  -- Restore the saved Hide Visited choice for both the world map and the Map page.
+  self.mapPinHideVisited=self.db.discoveryHideVisited==true
+  self.discoveryHideVisited=self.mapPinHideVisited
 end
 function NAV:SetDiscoveryTypeEnabled(key,visible)
   if not self.discoveryIconTextures[key] then return end

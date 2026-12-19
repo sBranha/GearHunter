@@ -1,10 +1,18 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Frame name="GearHunterSourceMapPinTemplate" inherits="MapCanvasPinTemplate" mixin="GearHunterSourceMapPinMixin" virtual="true">
+    <!-- 0.5.6: no longer inherits MapCanvasPinTemplate (not loaded yet when this
+         addon loads). Navigation.lua copies MapCanvasPinMixin into the mixin
+         before the first pin is created. -->
+    <Frame name="GearHunterSourceMapPinTemplate" mixin="GearHunterSourceMapPinMixin" virtual="true">
         <Size x="30" y="30" />
         <Layers>
             <Layer level="ARTWORK">
                 <Texture parentKey="Texture" file="Interface\AddOns\GearHunterNavigator\Art\UIIcons\map.tga" setAllPoints="true" />
             </Layer>
         </Layers>
+        <Scripts>
+            <OnLoad method="OnLoad"/>
+            <OnEnter method="OnMouseEnter"/>
+            <OnLeave method="OnMouseLeave"/>
+        </Scripts>
     </Frame>
 </Ui>

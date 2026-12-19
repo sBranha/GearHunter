@@ -1,4 +1,8 @@
 -- Gear Hunter v0.11.2 - Gear Upgrade Planner.
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+local GetItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
 -- Read-only planning. Upgrade caps use C_Item.GetItemUpgradeInfo; exact NPC
 -- costs come only from the item placed in Blizzard's Item Upgrade UI.
 -- Never invent upgrade costs or perform paid upgrades automatically.

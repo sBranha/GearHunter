@@ -1,4 +1,7 @@
 local addonName, NAV = ...
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
 local GH = NAV.GearEngine
 local getThemeAccent
 local GH_ICON_ROOT = "Interface\\AddOns\\GearHunterNavigator\\Art\\UIIcons\\"
@@ -97,7 +100,7 @@ local function renderDetail(self)
     if self.tab=="Settings" then
         d.title:SetText("DATA AND LIMITS")
         d.name:SetText("Gear Hunter settings")
-        d.ilevel:SetText("Level-aware equipment / v0.11.7")
+        d.ilevel:SetText("Level-aware equipment / v"..tostring(self.version))
         d.icon:SetTexture(GH_ICON_ROOT.."settings.tga")
         d.descr:SetText("Data from your equipped gear and Blizzard's Encounter Journal.\n\nTonight is a difficulty preference, not eligibility or guaranteed loot.\n\nBest Item Level is not simulated Best in Slot.\n\nOnly verified sources can open map pins.")
     elseif not rec then
@@ -520,6 +523,8 @@ local GEAR_WINDOW_WIDTH, GEAR_WINDOW_HEIGHT=1600,900
 function GH:FitWindowToScreen()
     local frame=self.frame
     if not frame or not UIParent then return end
+    -- Never rescale or re-anchor Navigator's own window (it cannot anchor to itself).
+    if frame==NAV.frame then return end
     local parent=NAV.frame or UIParent
     local w,h=parent:GetWidth(),parent:GetHeight()
     if not w or not h or w<=0 or h<=0 then return end
@@ -605,6 +610,8 @@ function GH:CreateUI()
     f:EnableMouse(true)
     backdrop(f,T.bg,T.border)
     applyMidnightFrame(f)
+    -- 0.5.6: start hidden so a failed build cannot leave a partial page showing.
+    f:Hide()
     self.frame=f
     -- The original Gear Hunter display is part of Navigator's fullscreen frame.
     -- No second UIParent modal, shade, or top-level Escape registration.

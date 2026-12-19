@@ -1,6 +1,6 @@
 local ADDON, GHN = ...
 _G.GearHunterNavigator = GHN
-GHN.version = "0.5.3"
+GHN.version = "0.5.6"
 GHN.EVENT_LIMIT = 40
 local defaults = { steps = {}, notes = {}, diagnostic = {}, mountID = nil, tab = "Dashboard" }
 
@@ -22,6 +22,20 @@ function GHN:Log(kind, message)
   table.insert(events, 1, {at=stamp, kind=tostring(kind or "INFO"), message=tostring(message or "")})
   while #events > self.EVENT_LIMIT do table.remove(events) end
   if self.RefreshDiagnostics and self.db.tab == "Diagnostics" then pcall(function() self:RefreshDiagnostics() end) end
+end
+
+-- Shortens text for a label without cutting a multi-byte (accented) character
+-- in half, which showed as broken characters on non-English clients.
+function GHN:ClipText(text, max)
+  text = tostring(text or "")
+  if #text <= max then return text end
+  local cut = max - 3
+  while cut > 0 do
+    local byte = text:byte(cut + 1)
+    if not byte or byte < 128 or byte >= 192 then break end
+    cut = cut - 1
+  end
+  return text:sub(1, cut) .. "..."
 end
 
 function GHN:Safe(label, fn)
@@ -127,16 +141,47 @@ event:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 event:RegisterEvent("ITEM_DATA_LOAD_RESULT")
 event:RegisterEvent("ADDON_ACTION_BLOCKED")
 event:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+-- Item data arrives in bursts of dozens of events. Collect them and refresh
+-- the visible gear/character page once, instead of a full bag scan per item.
+local itemRefreshPending=false
+local function RefreshAfterItemData()
+  itemRefreshPending=false
+  if not GHN.db then return end
+  GHN.gearTooltipCache={}
+  GHN.gearScanDirty=true
+  GHN.characterModelNeedsRefresh=true
+  if not (GHN.frame and GHN.frame:IsShown()) then return end
+  if GHN.db.tab == "Character" then
+    GHN:Safe("CharacterChanged",function()GHN:RefreshCharacterStage(true);GHN:Refresh()end)
+  elseif GHN.db.tab == "Gear" then
+    GHN:Safe("GearChange",function()GHN:Refresh()end)
+  end
+end
+local function QueueItemRefresh()
+  if itemRefreshPending then return end
+  itemRefreshPending=true
+  if C_Timer and C_Timer.After then C_Timer.After(0.25,RefreshAfterItemData) else RefreshAfterItemData() end
+end
+
 event:SetScript("OnEvent", function(_, name, arg1, arg2)
   if name=="GET_ITEM_INFO_RECEIVED" or name=="ITEM_DATA_LOAD_RESULT" then
-    GHN.gearTooltipCache={}
-    if GHN.gearRequestedItemIDs and type(arg1)=="number" then
+    -- Only a successful load may be requested again later; a failed item
+    -- stays marked so it is not re-requested on every refresh.
+    if GHN.gearRequestedItemIDs and type(arg1)=="number" and arg2~=false then
       GHN.gearRequestedItemIDs[arg1]=nil
     end
+    if GHN.journalJob then
+      GHN.gearTooltipCache={}
+      GHN.gearScanDirty=true
+      GHN:Safe("JournalItemCache",function() GHN:JournalItemDataLoaded(arg1,arg2) end)
+    elseif GHN.db then
+      QueueItemRefresh()
+    end
+    return
   end
   if name == "ADDON_LOADED" and arg1 == ADDON then
     InitializeSaved()
-    GHN:Log("INFO", "Gear Hunter Navigator 0.5.3 smart navigation initialized")
+    GHN:Log("INFO", "Gear Hunter Navigator "..GHN.version.." initialized")
   elseif name == "PLAYER_LOGIN" then
     if not GHN.db then InitializeSaved() end
     GHN:Safe("IntelligenceProfile",function() GHN:Profile() end)
@@ -159,18 +204,11 @@ event:SetScript("OnEvent", function(_, name, arg1, arg2)
     if GHN.frame and GHN.frame:IsShown() then
       GHN:Safe("LevelChangedUI",function() GHN:Refresh() end)
     end
-  elseif (name == "GET_ITEM_INFO_RECEIVED" or name == "ITEM_DATA_LOAD_RESULT") and GHN.journalJob then
-    GHN.gearScanDirty=true
-    GHN:Safe("JournalItemCache",function() GHN:JournalItemDataLoaded(arg1,arg2) end)
-  elseif (name == "BAG_UPDATE_DELAYED" or name == "PLAYER_EQUIPMENT_CHANGED" or name == "PLAYER_SPECIALIZATION_CHANGED" or name == "GET_ITEM_INFO_RECEIVED" or name == "ITEM_DATA_LOAD_RESULT" or (name == "UNIT_MODEL_CHANGED" and arg1 == "player")) and GHN.db then
+  elseif (name == "BAG_UPDATE_DELAYED" or name == "PLAYER_EQUIPMENT_CHANGED" or name == "PLAYER_SPECIALIZATION_CHANGED" or (name == "UNIT_MODEL_CHANGED" and arg1 == "player")) and GHN.db then
+    -- A gear-set swap fires one event per slot; refresh the page once.
     GHN.gearScanDirty=true
     GHN.characterModelNeedsRefresh=true
-    if GHN.db.tab == "Character" and GHN.frame and GHN.frame:IsShown() then
-      GHN:Safe("CharacterChanged",function()GHN:RefreshCharacterStage(true);GHN:Refresh()end)
-    end
-    if GHN.db.tab == "Gear" and GHN.frame and GHN.frame:IsShown() then
-      GHN:Safe("GearChange",function()GHN:Refresh()end)
-    end
+    QueueItemRefresh()
   elseif (name == "QUEST_LOG_UPDATE" or name == "UPDATE_FACTION" or name == "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" or name == "TOYS_UPDATED" or name == "NEW_TOY_ADDED") and GHN.db then
     local current=GHN.db.tab
     if GHN.frame and GHN.frame:IsShown() and
@@ -285,12 +323,35 @@ end
 SLASH_GHNAV1 = "/ghnav"
 SLASH_GHNAV2 = "/gearnav"
 SlashCmdList.GHNAV = function()
-  if not GHN.frame then GHN:Safe("CreateUI", function() GHN:CreateUI() end) end
-  if GHN.frame then
-    if GHN.frame:IsShown() then GHN.frame:Hide() else GHN.frame:Show(); GHN:Refresh() end
-  else
-    print("Gear Hunter Navigator: UI could not load. See saved diagnostics after reload.")
+  local err
+  if not GHN.frame then
+    local ok, result = GHN:Safe("CreateUI", function() GHN:CreateUI() end)
+    if not ok then err = result end
   end
+  if GHN.frame then
+    if GHN.frame:IsShown() then GHN.frame:Hide()
+    else
+      GHN.frame:Show()
+      GHN:Safe("Open Navigator", function() GHN:Refresh() end)
+    end
+  else
+    print("Gear Hunter Navigator: the window could not be built"..(err and (": "..tostring(err)) or ".").." Type /ghnav to try again.")
+  end
+end
+
+-- Opens Navigator on a page, building the window first if needed.
+function GHN:OpenNavigator(tab)
+  if not self.frame then
+    local ok, err = self:Safe("CreateUI", function() self:CreateUI() end)
+    if not ok then
+      print("Gear Hunter Navigator: the window could not be built: "..tostring(err))
+      return false
+    end
+  end
+  if not self.frame then return false end
+  self.frame:Show()
+  if tab and self.Select then self:Safe("Open "..tostring(tab), function() self:Select(tab) end) end
+  return true
 end
 
 function GearHunterNavigator_OnAddonCompartmentClick()

@@ -1,4 +1,8 @@
 -- Gear Hunter v0.10.6 - Persistent Gear Hunting Checklist
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+local GetItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
 -- Saved gear targets are account-wide; possession indicators inspect this character only.
 -- Done is a manual choice: finding an owned item never silently completes a goal.
 local addonName, NAV = ...

@@ -1,8 +1,13 @@
 -- Gear Hunter 0.3.1 - Retail (Midnight). No third-party dependencies.
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+local GetItemIcon = GetItemIcon or (C_Item and C_Item.GetItemIconByID)
 local addonName, NAV = ...
 local GH = NAV.GearEngine or {}
 NAV.GearEngine = GH
-GH.version = "0.4.4"
+-- Shows the installed Navigator release (the TOC version), not an old engine number.
+GH.version = NAV.version or "0.5.6"
 GH.items = {}
 GH.equipped = {}
 GH.slotDefs = {
@@ -434,12 +439,25 @@ for _,eventName in ipairs({"PLAYER_TALENT_UPDATE","ACTIVE_TALENT_GROUP_CHANGED"}
     pcall(eventFrame.RegisterEvent,eventFrame,eventName)
 end
 eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+-- PLAYER_EQUIPMENT_CHANGED fires once per slot during a gear-set swap; the
+-- equipment, bag, index and alt scans run once after the burst.
+local equipScanPending=false
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     if event=="ADDON_LOADED" then
         if ... ~= addonName then return end
         GH:InitDatabase()
         -- The engine is hosted entirely inside the existing Navigator window.
-        GH:Print("Integrated into Gear Hunter Navigator. Open /ghnav.")
+        -- (The login chat message was removed in 0.5.6.)
+    elseif event=="PLAYER_EQUIPMENT_CHANGED" and GH.db and C_Timer and C_Timer.After then
+        if equipScanPending then return end
+        equipScanPending=true
+        C_Timer.After(0.25,function()
+            equipScanPending=false
+            GH:SafeCallback("Equipment scan",function()
+                GH:ScanEquipped()
+                if GH.UpdateCharacterBackground then GH:UpdateCharacterBackground() end
+            end)
+        end)
     elseif GH.db then
         if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_EQUIPMENT_CHANGED"
             or event=="PLAYER_LEVEL_UP"
@@ -469,10 +487,5 @@ end)
 SLASH_GEARHUNTER1 = "/gh"
 SLASH_GEARHUNTER2 = "/gearhunter"
 SlashCmdList.GEARHUNTER = function()
-    if NAV.Select and NAV.frame then
-        NAV.frame:Show(); NAV:Select("Gear Hunter")
-    elseif SlashCmdList.GHNAV then
-        SlashCmdList.GHNAV()
-        if NAV.Select and NAV.frame then NAV:Select("Gear Hunter") end
-    end
+    if NAV.OpenNavigator then NAV:OpenNavigator("Gear Hunter") end
 end

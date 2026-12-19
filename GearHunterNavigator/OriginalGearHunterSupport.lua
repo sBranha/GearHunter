@@ -8,6 +8,12 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.5.6",title="Reliability fixes",items={
+        "Fixed causes of a blank Navigator window: the window now stays hidden while it is built, a failed refresh no longer stops later refreshes, and a Gear Hunter page that fails to load no longer hides Navigator.",
+        "Achievement tracking uses WoW's current tracking system; achievement series and Parent > Child categories are listed; progress updates no longer rescan every achievement.",
+        "Hide Visited is saved and shared by the world map and the Map page; preview pins follow parent-map art and no longer linger on other pages.",
+        "Item data bursts and gear-set swaps now refresh once instead of once per item or slot."},
+        how="Use Navigator as before. If a page fails to load, Navigator opens Diagnostics with the error so it can be reported."},
     {version="0.4.7",title="Collections layout readability",items={
         "Moved Mounts and Toys counts to a separate line below the search and filters so they no longer overlap the TOYS and COLLECTED ONLY buttons.",
         "Reduced progress-page lists to ten rows to reserve a visible status line beneath the list; the final item is no longer covered by the Toy Box filter note.",
@@ -109,7 +115,7 @@ local BODY={
     HOME=table.concat({
         "WELCOME TO GEAR HUNTER SUPPORT", "", 
         "This help window stays separate from the main Gear Hunter screen. Choose any topic on the left to view instructions without losing your place.","",
-        "NEW IN THIS VERSION", "v0.11.7: optional website update notices through GearHub Companion. Existing addon features remain available without Companion.","",
+        "NEW IN THIS VERSION", "v0.5.6: reliability fixes for the Navigator window, achievements, map pins and gear refreshes. See WHAT'S NEW.","",
         "START HERE", "1. Click QUICK START for your first gear scan.","2. Click WHAT'S NEW to see exactly what was added and how to use it.",
         "3. Click FEATURE GUIDES for all of Gear Hunter's major tools.",
         "4. If an item or map source is missing, check TROUBLESHOOT.","",
@@ -224,7 +230,14 @@ function GH:ShowSupportPage(page)
     end
 end
 function GH:OpenSupportCenter(page)
-    if not self.supportFrame then self:CreateSupportCenter() end
+    if not self.supportFrame then
+        local ok,err=pcall(self.CreateSupportCenter,self)
+        if not ok then
+            if NAV.Log then NAV:Log("ERROR","Support Center: "..tostring(err)) end
+            self:Print("Support Center could not be opened: "..tostring(err))
+            return
+        end
+    end
     if not self.supportFrame then return end
     scaleToScreen(self.supportFrame)
     self.supportFrame:Show()
@@ -237,6 +250,8 @@ end
 function GH:CreateSupportCenter()
     if self.supportFrame then return end
     local f=CreateFrame("Frame","GearHunterNavigatorSupportFrame",NAV.frame,"BackdropTemplate")
+    -- 0.5.6: start hidden so a failed build cannot leave a partial panel showing.
+    f:Hide()
     f:SetSize(1080,740)
     f:SetPoint("CENTER",NAV.frame,"CENTER")
     f:SetFrameStrata("DIALOG");f:SetFrameLevel(40)

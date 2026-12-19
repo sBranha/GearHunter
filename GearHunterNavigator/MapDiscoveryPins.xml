@@ -1,6 +1,16 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <Frame name="GHNDiscoveryPinTemplate" mixin="GHNDiscoveryPinMixin" inherits="MapCanvasPinTemplate" virtual="true" enableMouse="true">
+  <!-- 0.5.6: no longer inherits Blizzard's MapCanvasPinTemplate, which is not
+       loaded yet when this addon loads ("Couldn't find inherited node").
+       MapDiscoveryPins.lua copies MapCanvasPinMixin into the mixin before any
+       pin is created, and the scripts below replace the template's scripts. -->
+  <Frame name="GHNDiscoveryPinTemplate" mixin="GHNDiscoveryPinMixin" virtual="true" enableMouse="true">
     <Size x="22" y="22"/>
     <Layers><Layer level="ARTWORK"><Texture parentKey="Icon" setAllPoints="true"/></Layer></Layers>
+    <Scripts>
+      <OnLoad method="OnLoad"/>
+      <OnEnter method="OnMouseEnter"/>
+      <OnLeave method="OnMouseLeave"/>
+      <OnMouseUp method="OnMouseUp"/>
+    </Scripts>
   </Frame>
 </Ui>

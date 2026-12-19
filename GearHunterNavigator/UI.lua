@@ -1,5 +1,8 @@
 local ADDON, GHN = ...
--- Gear Hunter Navigator 0.4.7: unified progress pages and collection layout correction; the
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetDetailedItemLevelInfo = GetDetailedItemLevelInfo or (C_Item and C_Item.GetDetailedItemLevelInfo)
+-- Gear Hunter Navigator (0.4.7 layout): unified progress pages and collection layout correction; the
 -- approved three-column reference. No external artwork, web requests or automation.
 -- Every text object is parented to its visible panel (not behind a sibling frame).
 local BASE = "Interface\\AddOns\\GearHunterNavigator\\Art\\UIIcons\\"
@@ -282,7 +285,7 @@ local function FallbackSteps(m)
   if not m then return {} end
   return {
     "Read "..m.name.." in the Mount Journal.",
-    "Review journal source: "..MountSource(m):sub(1,66),
+    "Review journal source: "..GHN:ClipText(MountSource(m),66),
     "Check required unlocks, access, and character eligibility.",
     "Follow the source using in-game quests, journals or maps.",
     "Check the Mount Journal to verify collection."
@@ -300,11 +303,32 @@ end
 
 -- Render a real, stitched Blizzard map tile preview when the client exposes art.
 -- Any failure leaves a truthful placeholder and an always-available native map button.
+-- Converts a 0-1 point on mapID to a 0-1 point on the map whose art the
+-- preview is currently showing (it may be a parent map). Returns nil when the
+-- point cannot be placed accurately.
+function GHN:PreviewPoint(mapID,x,y)
+  if type(x)~="number" or type(y)~="number" then return nil end
+  local shown=self.mapPreviewArtMapID
+  -- No art drawn at all: keep the previous behavior (points on the blank canvas).
+  if shown and shown~=mapID then
+    if not (C_Map and C_Map.GetMapRectOnMap) then return nil end
+    local ok,minX,maxX,minY,maxY=pcall(C_Map.GetMapRectOnMap,mapID,shown)
+    if not ok or type(minX)~="number" or type(maxX)~="number" or type(minY)~="number" or type(maxY)~="number"
+      or maxX<=minX or maxY<=minY then return nil end
+    x=minX+x*(maxX-minX);y=minY+y*(maxY-minY)
+  end
+  if x<0 or x>1 or y<0 or y>1 then return nil end
+  return x,y
+end
 function GHN:ShowMapPreview(mapID,x,y)
   if not self.mapCanvas then return end
   self.mapTiles=self.mapTiles or {}
   for _,tile in ipairs(self.mapTiles) do tile:Hide() end
   if self.mapPin then self.mapPin:Hide() end
+  -- Discovery pins belong to the Map page's preview only; a new preview
+  -- (Mounts, Leveling, another zone) must start without them.
+  for _,b in ipairs(self.discoveryMapPins or {}) do b:Hide() end
+  self.mapPreviewArtMapID=nil
   if self.mapHint then self.mapHint:SetText("Loading zone map artwork...") end
   if not (mapID and C_Map and C_Map.GetMapArtLayers and C_Map.GetMapArtLayerTextures) then
     if self.mapHint then self.mapHint:SetText("Map artwork API unavailable.") end
@@ -357,9 +381,12 @@ function GHN:ShowMapPreview(mapID,x,y)
   local current=mapID
   for _=1,5 do
     if draw(current) then
-      if current==mapID and self.mapPin and x and y and x>=0 and x<=1 and y>=0 and y<=1 then
+      self.mapPreviewArtMapID=current
+      -- When the art fell back to a parent map, place the pin on that parent.
+      local px,py=self:PreviewPoint(mapID,x,y)
+      if self.mapPin and px then
         self.mapPin:ClearAllPoints()
-        self.mapPin:SetPoint("CENTER",self.mapCanvas,"TOPLEFT",342*x,-194*y)
+        self.mapPin:SetPoint("CENTER",self.mapCanvas,"TOPLEFT",342*px,-194*py)
         self.mapPin:Show()
       end
       return
@@ -386,10 +413,21 @@ end
 function GHN:Select(tab)
   if not self.db then return end
   if not self.pages[tab]then tab="Mounts" end
+  -- 0.5.6: if the Gear Hunter page failed to build, show Diagnostics (with the
+  -- logged error) instead of an empty page.
+  if tab=="Gear Hunter" and not (self.GearEngine and self.GearEngine.frame) then
+    self:Log("GEAR HUNTER","The Gear Hunter page is unavailable because it failed to load. See the error above.")
+    tab="Diagnostics"
+  end
   if tab~="Gear Hunter" then self.lastNonGearTab=tab end
   if tab=="Leveling" then self.levelMapKey=nil end
   if self.db.tab=="Leveling" and tab~="Leveling" then self.lastPreviewMap=nil end
   if self.db.tab=="Gear" and tab~="Gear" then self.lastPreviewMap=nil end
+  -- Leaving the Map page: the shared preview must be redrawn for the next page.
+  if self.db.tab=="Map" and tab~="Map" then
+    self.lastPreviewMap=nil;self.levelMapKey=nil
+    for _,b in ipairs(self.discoveryMapPins or {}) do b:Hide() end
+  end
   self.db.tab=tab
   if self.mainCenter and self.mainRight then
     self.mainCenter:SetWidth((tab=="Character" or tab=="Gear Hunter" or tab=="Quests" or tab=="Reputation" or tab=="Collections" or tab=="Achievements") and 1102 or 716)
@@ -461,7 +499,7 @@ function GHN:RefreshChooser()
     if m then
       local kind=self:MountSourceGroup(m)
       local short=m.name
-      if #short>38 then short=short:sub(1,35).."..." end
+      short=GHN:ClipText(short,38)
       b:SetLabel((m.collected and "[OWNED]  " or "[MISSING] ")..short.."  ("..kind..")")
     else
       b:SetLabel("")
@@ -523,7 +561,7 @@ function GHN:RenderGear()
       local ilevel
       if GetDetailedItemLevelInfo then local yes,n=pcall(GetDetailedItemLevelInfo,link);if yes and type(n)=="number"then ilevel=n end end
       -- A two-line slot display leaves more width for real item names.
-      if #name>38 then name=name:sub(1,37).."..."end
+      name=GHN:ClipText(name,38)
       label=slot[2].."  |  "..(ilevel and ("iLvl "..ilevel) or "Equipped").."\n"..name
     else
       label=slot[2].."  |  Empty"
@@ -565,7 +603,7 @@ function GHN:RenderGearUpgrades()
   end
   if self.gearTierButton and journal then
     local tierName=data.tierName or select(2,self:GetGearJournalTier()) or "Latest"
-    if #tierName>18 then tierName=tierName:sub(1,17).."..." end
+    tierName=GHN:ClipText(tierName,18)
     self.gearTierButton:SetLabel("EXP: "..tierName.." >")
     self.gearKindButton:SetLabel("SOURCE: "..(self.gearJournalKind or "All").." >")
     if self.gearDifficultyButton then
@@ -594,7 +632,7 @@ function GHN:RenderGearUpgrades()
     row:SetShown(entry~=nil)
     if entry then
       local short=entry.name
-      if #short>37 then short=short:sub(1,34).."..." end
+      short=GHN:ClipText(short,37)
       local profile=self.Profile and self:Profile()
       local target=profile and profile.gearTarget
       local tracked=journal and target and
@@ -666,7 +704,7 @@ function GHN:RenderGearUpgrades()
     local target=profile and profile.gearTarget
     if target then
       local short=target.name or "Unknown"
-      if #short>40 then short=short:sub(1,37).."..." end
+      short=GHN:ClipText(short,40)
       self.gearTrackedTarget:SetText("TRACKED: "..short.." | "..tostring(target.source or "Source unknown"))
     else
       self.gearTrackedTarget:SetText("No dungeon/raid gear target saved")
@@ -816,11 +854,20 @@ function GHN:RefreshLevelingContext(plan)
   if self.levelCoachNext then self.levelCoachNext:SetText(plan.title) end
   if self.levelCoachWhy then self.levelCoachWhy:SetText(plan.reason.."\n\nNo fabricated quest waypoints or fastest-route promises.") end
 end
+local RefreshBody
 function GHN:Refresh()
   if not self.frame or not self.db or self._refreshInProgress then return end
   self._refreshInProgress=true
+  -- 0.5.6: the lock is always released, even when a refresh step errors.
+  -- Previously one error left it set and every later refresh was skipped,
+  -- which left the pages blank until /reload.
+  local ok,err=pcall(RefreshBody,self)
+  self._refreshInProgress=false
+  if not ok then self:Log("ERROR","Refresh: "..tostring(err)) end
+end
+RefreshBody=function(self)
   local ok,c=pcall(function()return self:GetCharacterSummary()end)
-  if ok and c then
+  if ok and c then self:Safe("Header",function()
     self.character:SetText(c.name.."   |   "..c.class.." / "..c.spec.."   |   "..c.faction.."   |   Level "..c.level.."   |   Equipped iLvl "..string.format("%.1f",c.ilevel))
     local now,maximum=self:GetGearLevelWindow()
     self.gearLevel:SetText("Level "..tostring(now or c.level).." | Required level up to "..tostring(maximum or "?").." | iLvl "..string.format("%.1f",c.ilevel))
@@ -829,7 +876,7 @@ function GHN:Refresh()
     if self.characterStageSummary then
       self.characterStageSummary:SetText(c.name.."  |  "..c.class.." / "..c.spec.."\n"..c.faction.."  |  Level "..c.level.."\nEquipped item level: "..string.format("%.1f",c.ilevel))
     end
-  end
+  end) end
   if self.db.tab=="Character"then
     self:Safe("Character artwork and model",function()self:RefreshCharacterStage()end)
   end
@@ -862,7 +909,7 @@ function GHN:Refresh()
         local item=suggestions[i]
         if item then
           local title=(item.kind..": "..item.title)
-          if #title>75 then title=title:sub(1,72).."..." end
+          title=GHN:ClipText(title,75)
           b:SetLabel(title);b:Show()
         else b:Hide() end
       end
@@ -890,7 +937,6 @@ function GHN:Refresh()
     self:Safe("Achievements",function()self:RefreshAchievements()end)
   end
   if self.db.tab=="Gear Hunter" and self.GearEngine and self.GearEngine.frame and self.GearEngine.frame:IsShown() then self:Safe("Original Gear Hunter",function() self.GearEngine:Refresh() end) end
-  self._refreshInProgress=false
 end
 
 function GHN:UpdateDiscoveryZone(force)
@@ -924,7 +970,7 @@ function GHN:RefreshDiscoveries()
   self.discoverySummary:SetText(("%d rare points  |  %d treasures  |  %d secrets  |  page %d/%d"):format(rare,treasure,secret,self.discoveryPage,pages))
   for key,b in pairs(self.discoveryCategoryButtons or {}) do b:SetTone((self.discoveryCategory or "All")==key and "selected" or nil) end
   if self.navigatorMapIconFilters then
-    for key,b in pairs(self.navigatorMapIconFilters) do b:SetChecked(self.mapPinVisible[key]~=false) end
+    for key,b in pairs(self.navigatorMapIconFilters) do b:SetChecked((self.mapPinVisible or {})[key]~=false) end
   end
   if self.discoveryHideVisited==nil and self.db then self.discoveryHideVisited=self.db.discoveryHideVisited==true end
   self.discoveryVisitedButton:SetLabel(self.discoveryHideVisited and "HIDE VISITED: ON" or "HIDE VISITED: OFF")
@@ -935,7 +981,7 @@ function GHN:RefreshDiscoveries()
       local marker=self:DiscoveryVisited(r) and "[VISITED] " or ""
       local prefix=({Rare="RARE",Treasure="CHEST",Chest="CHEST",EliteRare="ELITE",WorldBoss="BOSS",Secret="SECRET",Quest="QUEST",Vendor="VENDOR",FlightPath="FLIGHT"})[self:DiscoveryCategoryKey(r.category) or r.category] or (r.category or "DISCOVERY"):upper()
       local label=("%s  %s%s    (%.1f, %.1f)"):format(prefix,marker,r.name,r.x,r.y)
-      if #label>78 then label=label:sub(1,75).."..." end
+      label=GHN:ClipText(label,78)
       b:SetLabel(label);b:Show()
       if b.discoveryIcon then b.discoveryIcon:SetTexture(self:DiscoveryIcon(r.category)) end
       b:SetTone(self.discoverySelected and self:DiscoveryKey(r)==self:DiscoveryKey(self.discoverySelected) and "selected" or nil)
@@ -954,7 +1000,7 @@ function GHN:RefreshDiscoveries()
   if self.discoveryMapPins then
     for _,b in ipairs(self.discoveryMapPins) do b:Hide() end
   else self.discoveryMapPins={} end
-  -- Plot up to 45 filtered map pins on the native map preview; does not alter WorldMapFrame.
+  -- Plot up to 160 filtered map pins on the native map preview; does not alter WorldMapFrame.
   for i=1,math.min(#list,160) do
     local r=list[i]
     local btn=self.discoveryMapPins[i]
@@ -987,13 +1033,18 @@ function GHN:RefreshDiscoveries()
       self.discoveryMapPins[i]=btn
     end
     btn.record=r;btn:ClearAllPoints()
-    btn:SetPoint("CENTER",self.mapCanvas,"TOPLEFT",r.x/100*342,-r.y/100*194)
+    -- Pins follow the map art actually drawn (it may be a parent map). A pin
+    -- that cannot be placed accurately is not drawn.
+    local px,py=self:PreviewPoint(r.mapID or mapID,r.x/100,r.y/100)
+    if px then
+    btn:SetPoint("CENTER",self.mapCanvas,"TOPLEFT",px*342,-py*194)
     local selected=self.discoverySelected and self:DiscoveryKey(r)==self:DiscoveryKey(self.discoverySelected)
     btn:SetSize(selected and 26 or 20,selected and 26 or 20)
     btn.discoveryIcon:SetTexture(self:DiscoveryIcon(r.category))
     btn.discoveryIcon:SetVertexColor(1,1,1,self:DiscoveryVisited(r) and .53 or 1)
     btn.selectedRim:SetShown(selected and true or false)
     btn:Show()
+    else btn:Hide() end
   end
   if #all==0 and self.discoveryInfo then self.discoveryInfo:SetText("No verified bundled rare or treasure records for this zone yet; map artwork can still be viewed.") end
 end
@@ -1238,9 +1289,9 @@ function GHN:RefreshProgressPage()
  end
 end
 
-function GHN:CreateUI()
-  if self.frame then return end
-  if not self.db then return end
+-- Builds the Navigator window. Called only through GHN:CreateUI below, which
+-- cleans up a partly built window if anything here raises an error.
+local function BuildNavigatorUI(self)
   -- Full-screen background. Content uses a uniform zoomed coordinate space,
   -- so text and button hit areas stay aligned at every screen resolution.
   -- A named UISpecialFrame integrates with WoW's normal Escape-to-close behavior.
@@ -1249,6 +1300,9 @@ function GHN:CreateUI()
   screen:ClearAllPoints();screen:SetAllPoints(UIParent)
   screen:SetFrameStrata("HIGH");screen:SetToplevel(true)
   screen:EnableMouse(true)
+  -- 0.5.6: hide immediately. A frame is visible when created; if a later build
+  -- step failed, the old code left this mouse-blocking full-screen panel showing.
+  screen:Hide()
   local root=CreateFrame("Frame",nil,screen)
   root:SetSize(1322,756)
   root:SetPoint("CENTER",screen,"CENTER",0,0)
@@ -1262,7 +1316,9 @@ function GHN:CreateUI()
   screen:SetScript("OnSizeChanged",Resize)
   Resize()
   self.frame=screen
-  if self.GearEngine then self.GearEngine.frame=screen end
+  -- 0.5.6: GearEngine.frame is set only by GearEngine:CreateUI to its own page.
+  -- Pointing it at this whole window made the Gear Hunter tab hide Navigator's
+  -- content (and its X button) whenever the Gear Hunter page failed to build.
   -- Blizzard closes visible UISpecialFrames when Escape is pressed. Use the
   -- backdrop frame (not the scaled content child) so the entire UI closes.
   if type(UISpecialFrames)=="table" then
@@ -1300,7 +1356,7 @@ function GHN:CreateUI()
   end
   self.sectionTitle=Txt(center,"Mounts",14,-7,330,27,17,C.gold)
   -- A persistent mount detail view with multi-tab guide content.
-  do
+  self:Safe("Build UI: Mount guide",function()
     local p=self.pages.Mounts
     local hero=NewPanel(p,12,-40,692,124,C.deep,{.31,.42,.57,1})
     self.heroIcon=Image(hero,BASE.."farm.tga",12,-13,75,75)
@@ -1370,9 +1426,9 @@ function GHN:CreateUI()
       else GHN.feedback:SetText("Select a verified mount guide and enable learning first.")end
     end,"dark")
     self.feedback=Txt(p,"",455,-612,220,30,12,C.green)
-  end
+  end)
   -- Always-visible right column: real WoW map preview + contextual Help Me.
-  do
+  self:Safe("Build UI: Map preview and help",function()
     local top=NewPanel(right,0,0,377,317,C.deep,{.45,.49,.59,1})
     self.mapTitle=Txt(top,"Map",13,-10,325,25,17,C.white)
     local canvas=NewPanel(top,12,-43,352,210,{.038,.068,.101,1},{.36,.45,.56,.9})
@@ -1442,9 +1498,9 @@ function GHN:CreateUI()
         GHN.helpAnswer:SetText("Press GET HELP for advice on this issue.")
       end,"dark")
     end
-  end
+  end)
   -- Class/quest coach is shown in the right column only for Leveling.
-  do
+  self:Safe("Build UI: Leveling coach",function()
     local info=NewPanel(right,0,-324,377,327,C.deep,{.42,.47,.59,.98})
     self.levelCoachPanel=info;info:Hide()
     Txt(info,"CLASS LEVELING COACH",15,-17,344,30,19,C.gold)
@@ -1453,9 +1509,9 @@ function GHN:CreateUI()
     self.levelCoachNext=Txt(info,"",17,-124,333,61,15,C.white)
     Txt(info,"WHY THIS ROUTE",17,-204,333,25,14,C.gold)
     self.levelCoachWhy=Txt(info,"",17,-236,333,78,12,C.silver)
-  end
+  end)
   -- Contextual gear detail panel replaces mount-only help while reviewing gear.
-  do
+  self:Safe("Build UI: Gear context",function()
     local info=NewPanel(right,0,-324,377,327,C.deep,{.42,.47,.59,.98})
     self.gearContext=info;info:Hide()
     Txt(info,"Potential Gear Upgrade",18,-17,341,31,19,C.gold)
@@ -1473,9 +1529,9 @@ function GHN:CreateUI()
       if not ok then GHN:Log("JOURNAL",msg or "Could not open source") end
     end,"gold")
     self.gearOpenSource:Hide()
-  end
+  end)
   -- Mount chooser overlay: selected journal mounts appear in the actual hero card.
-  do
+  self:Safe("Build UI: Mount chooser",function()
     local pop=NewPanel(root,330,-124,524,514,{.018,.039,.067,1},{.70,.56,.31,1})
     pop:SetFrameLevel(root:GetFrameLevel()+35)
     self.chooser=pop;pop:Hide()
@@ -1516,7 +1572,7 @@ function GHN:CreateUI()
     end
     Button(pop,"PREVIOUS",18,-464,188,30,function()GHN.chooserPage=math.max(1,(GHN.chooserPage or 1)-1);GHN:RefreshChooser()end,"dark")
     Button(pop,"NEXT",312,-464,191,30,function()GHN.chooserPage=(GHN.chooserPage or 1)+1;GHN:RefreshChooser()end,"dark")
-  end
+  end)
   -- Supporting pages all use high-contrast, child-parented cards.
   local function PageCard(tab,title,subtitle)
     local p=self.pages[tab]
@@ -1528,7 +1584,7 @@ function GHN:CreateUI()
   -- Character stage: the revised 1024x1024 spec/faction painting surrounds
   -- an actual 3-D player model. A separate, transparent 2048x1024 Gear Hunter
   -- Midnight frame decorates the stage. No artwork is baked into the model.
-  do
+  self:Safe("Build UI: Character stage",function()
     local page=self.pages.Character
     self.characterStage=NewPanel(page,17,-37,611,602,C.deep,{.58,.53,.29,1})
     self.characterScene=Image(self.characterStage,BASE.."shield.tga",5,-5,601,592)
@@ -1641,8 +1697,8 @@ function GHN:CreateUI()
     end,"gold")
     self.characterGearSummary=Txt(details,"Equipped gear: loading...",21,-530,398,25,13,C.white)
     Txt(details,"Your current character, equipped icons and appearance. Drag to rotate; no items are equipped or changed.",21,-558,394,43,12,C.silver)
-  end
-  do
+  end)
+  self:Safe("Build UI: Dashboard",function()
     local card=PageCard("Dashboard","What's My Best Move?","Navigator uses your saved goals and available game information to suggest a next step.")
     local rec=NewPanel(card,18,-129,653,186,C.subtle,{.25,.49,.77,.94})
     self.recTitle=Txt(rec,"",18,-19,600,53,19,C.white)
@@ -1660,8 +1716,8 @@ function GHN:CreateUI()
       b.caption:SetFont(FONT,12,"")
       self.adventurePreviewButtons[i]=b
     end
-  end
-  do
+  end)
+  self:Safe("Build UI: Leveling page",function()
     local card=PageCard("Leveling","Your Class Leveling Guide","Recommended next steps use your class, level, zone and active quests. No automated movement or unverified fastest-route claims.")
     self.levelHeader=Txt(card,"",22,-125,624,34,19,C.blue)
     self.levelNext=Txt(card,"",22,-171,632,55,17,C.green)
@@ -1682,8 +1738,8 @@ function GHN:CreateUI()
       if not ok and GHN.levelCoachWhy then GHN.levelCoachWhy:SetText(msg) end
     end,"dark")
     Button(card,"FIND GEAR",469,-507,177,38,function()GHN:Select("Gear")end,"gold")
-  end
-  do
+  end)
+  self:Safe("Build UI: Gear page",function()
     local card=PageCard("Gear","Find Gear Upgrades","Shows equipment with a required character level within your +5 (or optional +10) range. +1 iLvl counts. Sources are not guaranteed drops.")
     self.gearLevel=Txt(card,"",22,-116,486,25,15,C.blue)
     self.gearRangeButton=Button(card,"RANGE +5",520,-108,145,29,function()
@@ -1785,14 +1841,14 @@ function GHN:CreateUI()
       btn:SetParent(actions)
     end
     self.gearShowUpgrades:SetTone("selected")
-  end
+  end)
   do
     -- The complete original Gear Hunter tools are REAL children of this page.
     -- They do not create a new addon frame or depend on the GearHunter addon.
     -- Original Gear Hunter has its own faithful full-frame child of Navigator.
     -- This placeholder page is never used as an imitation of that layout.
   end
-  do
+  self:Safe("Build UI: Map page",function()
     local card=PageCard("Map","Rare & Treasure Explorer","Known MapHub rare spawns, treasures and secrets. Pins are possibilities, not live detections.")
     self.discoveryZone=Txt(card,"Loading your zone...",22,-111,641,27,18,C.gold)
     self.discoverySummary=Txt(card,"",22,-143,645,22,13,C.silver)
@@ -1847,7 +1903,7 @@ function GHN:CreateUI()
     Button(card,"< PREV",19,-494,139,28,function()GHN.discoveryPage=math.max(1,(GHN.discoveryPage or 1)-1);GHN:RefreshDiscoveries()end,"dark")
     Button(card,"NEXT >",167,-494,139,28,function()GHN.discoveryPage=(GHN.discoveryPage or 1)+1;GHN:RefreshDiscoveries()end,"dark")
     self.discoveryVisitedButton=Button(card,"HIDE VISITED: OFF",317,-494,180,28,function()
-      GHN.discoveryHideVisited=not GHN.discoveryHideVisited;if GHN.db then GHN.db.discoveryHideVisited=GHN.discoveryHideVisited end;GHN.discoveryPage=1;GHN:RefreshDiscoveries()
+      GHN:SetHideVisited(not GHN.discoveryHideVisited)
     end,"dark")
     self.discoveryMarkButton=Button(card,"MARK VISITED",503,-494,163,28,function()
       if GHN.discoverySelected then GHN:ToggleDiscoveryVisited(GHN.discoverySelected);GHN:RefreshDiscoveries()end
@@ -1857,8 +1913,8 @@ function GHN:CreateUI()
       local ok,msg=GHN:OpenFullMapHub()
       if not ok then GHN.discoveryInfo:SetText(msg)end
     end,"gold")
-  end
-  do
+  end)
+  self:Safe("Build UI: Intelligence page",function()
     local card=PageCard("Intelligence","Navigator Intelligence","Local learning: saved goals, completed steps, logged attempts and measured waypoint arrivals.")
     self.intStatus=Txt(card,"",23,-116,627,28,19,C.green)
     self.intSummary=Txt(card,"",23,-160,625,55,15,C.white)
@@ -1874,19 +1930,19 @@ function GHN:CreateUI()
       else GHN.resetArmed=false;GHN:ResetMyLearning();GHN.resetHint:SetText("Your character's learning history has been cleared.");GHN:Refresh()end
     end,"dark")
     self.resetHint=Txt(card,"",23,-479,625,42,14,C.warn)
-  end
-  do
+  end)
+  self:Safe("Build UI: Diagnostics page",function()
     local card=PageCard("Diagnostics","Navigator Diagnostics","Recent addon-local events. Diagnostics cannot read game crashes or protected memory.")
     self.diagnosticRows={}
     for i=1,8 do self.diagnosticRows[i]=Txt(card,"",18,-118-(i-1)*44,651,39,12,C.white)end
-    Button(card,"TEST LOGGING",20,-485,219,35,function()GHN:Log("TEST","Navigator 0.3.9 diagnostics working");GHN:Refresh()end)
+    Button(card,"TEST LOGGING",20,-485,219,35,function()GHN:Log("TEST","Navigator "..tostring(GHN.version).." diagnostics working");GHN:Refresh()end)
     Button(card,"CLEAR LOG",256,-485,216,35,function()if GHN.db then wipe(GHN.db.diagnostic)end;GHN:Refresh()end,"dark")
-  end
-  do
+  end)
+  self:Safe("Build UI: Help page",function()
     local card=PageCard("Help Me (Stuck)","Help Me (Stuck)","Use the help selector on the right. Answers are based on the selected verified guide.")
     Txt(card,"Find any mount using the Mount Journal search. Detailed acquisition steps are included for several rare mounts. Other mounts receive a labeled source-based planning checklist.\n\nSelect your mount, choose a step, and use Help Me on the right for context. Exact map waypoints are only available where verified.",22,-140,630,230,17,C.white)
     Button(card,"SEARCH MOUNTS",22,-417,295,42,function()GHN:Select("Mounts");GHN:OpenChooser()end)
-  end
+  end)
   -- Live journal pages: every section has its own source and controls.
   for _,entry in ipairs({
     {"Quests","Active Quest Guide","Your actual quest log and unfinished objectives. Track a quest or open the Blizzard log."},
@@ -1913,10 +1969,35 @@ function GHN:CreateUI()
     self.db.tab="Mounts"
   end
   if self.GearEngine and self.GearEngine.CreateUI then
-    self:Safe("Create Original Gear Hunter",function()self.GearEngine:CreateUI()end)
+    local built=self:Safe("Create Original Gear Hunter",function()self.GearEngine:CreateUI()end)
+    if not built then
+      -- Never leave a half-built Gear Hunter page (or a stale reference) behind.
+      local page=self.GearEngine.frame
+      if page and page~=screen and page.Hide then page:Hide() end
+      self.GearEngine.frame=nil
+      self.gearEngineFailed=true
+    end
   end
   screen:Hide()
   self:Select(self.db.tab or "Mounts")
+end
+function GHN:CreateUI()
+  if self.frame then return end
+  if not self.db then return end
+  local ok,err=pcall(BuildNavigatorUI,self)
+  if ok then return end
+  -- A failed build must not leave an empty, unclosable window behind, and the
+  -- next /ghnav must be able to try again. The error is reported, not hidden.
+  local screen=self.frame
+  if screen and screen.Hide then screen:Hide() end
+  self.frame=nil
+  self.layoutFrame=nil
+  self._refreshInProgress=false
+  if self.GearEngine and self.GearEngine.frame and self.GearEngine.frame.Hide then
+    self.GearEngine.frame:Hide()
+    self.GearEngine.frame=nil
+  end
+  error(err,0)
 end
 function GHN:SetWaypointWithMessage()
   if self.db and self.db.tab=="Leveling" then

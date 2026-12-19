@@ -37,7 +37,9 @@ local function position()
   local map=call(C_Map.GetBestMapForUnit,"player")
   if type(map)~="number" then return end
   local pos=call(C_Map.GetPlayerMapPosition,map,"player")
-  local x,y=pos and call(pos.GetXY,pos)
+  -- "pos and call(...)" would keep only the first return value, so y was always nil.
+  local x,y
+  if pos then x,y=call(pos.GetXY,pos) end
   if type(x)=="number" and type(y)=="number" and x>0 and y>0 and x<1 and y<1 then
     return map,math.floor(x*1000+.5)/1000,math.floor(y*1000+.5)/1000
   end

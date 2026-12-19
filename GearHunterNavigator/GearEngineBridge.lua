@@ -4,22 +4,24 @@ local GH=NAV.GearEngine
 -- Open the *authentic* Gear Hunter UI as a child of Navigator's one
 -- fullscreen frame. It remains one installed addon and one launcher.
 function NAV:ShowOriginalGearHunter()
-  if not (self.frame and GH and GH.frame) then return end
+  if not (self.frame and GH and GH.frame and GH.frame~=self.frame) then return false end
   if self.layoutFrame then self.layoutFrame:Hide() end
   GH.frame:Show()
   GH:FitWindowToScreen()
   GH:ScanEquipped()
   GH:Refresh()
+  return true
 end
 
 function NAV:HideOriginalGearHunter()
-  if GH and GH.frame then GH.frame:Hide() end
+  -- Only hide the Gear Hunter page itself, never the whole Navigator window.
+  if GH and GH.frame and GH.frame~=self.frame then GH.frame:Hide() end
   if GH and GH.supportFrame then GH.supportFrame:Hide() end
   if self.layoutFrame then self.layoutFrame:Show() end
 end
 
 function GH:ShowTab(tab)
-  if not NAV.frame or not self.frame then return end
+  if not NAV.frame or not self.frame or self.frame==NAV.frame then return end
   NAV.frame:Show()
   if NAV.db and NAV.db.tab~="Gear Hunter" then NAV:Select("Gear Hunter") end
   if not self.frame:IsShown() then NAV:ShowOriginalGearHunter() end
@@ -32,6 +34,27 @@ function GH:Toggle()
     NAV.frame:Hide()
   else
     self:ShowTab(self.tab or "Character")
+  end
+end
+
+-- Navigator covers the whole screen, so a Blizzard window (world map,
+-- Adventure Guide) opened from it would sit behind it. Hide all of Navigator
+-- (never just the Gear Hunter page, which left an empty framed window) and
+-- bring it back, on the same page, when that Blizzard window closes.
+local stepAsideHooks={}
+function NAV:StepAsideFor(blizzardFrame)
+  if not (self.frame and self.frame:IsShown()) then return end
+  self.frame:Hide()
+  if not (blizzardFrame and blizzardFrame.HookScript) then return end
+  self.restoreAfterFrame=blizzardFrame
+  if not stepAsideHooks[blizzardFrame] then
+    stepAsideHooks[blizzardFrame]=true
+    blizzardFrame:HookScript("OnHide",function(closed)
+      if NAV.restoreAfterFrame==closed then
+        NAV.restoreAfterFrame=nil
+        if NAV.frame and not NAV.frame:IsShown() then NAV.frame:Show() end
+      end
+    end)
   end
 end
 

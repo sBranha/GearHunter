@@ -38,9 +38,11 @@ end
 -- A map-canvas pin persists at its precise map coordinate even on dungeon
 -- floors, where the Blizzard user-waypoint API generally refuses a waypoint.
 -- The pin is cosmetic, not a claim that navigation to a boss is possible.
-_G.GearHunterSourceMapPinMixin = _G.GearHunterSourceMapPinMixin or
-    (CreateFromMixins and MapCanvasPinMixin and CreateFromMixins(MapCanvasPinMixin) or {})
+-- Base methods from MapCanvasPinMixin are copied in by EnsureSourceMapProvider,
+-- because Blizzard's map canvas may not be loaded when this file runs.
+_G.GearHunterSourceMapPinMixin = _G.GearHunterSourceMapPinMixin or {}
 function GearHunterSourceMapPinMixin:OnLoad()
+    if MapCanvasPinMixin and MapCanvasPinMixin.OnLoad then MapCanvasPinMixin.OnLoad(self) end
     if self.UseFrameLevelType then self:UseFrameLevelType("PIN_FRAME_LEVEL_TOPMOST") end
 end
 function GearHunterSourceMapPinMixin:OnAcquired(x,y,label)
@@ -62,7 +64,10 @@ local pinProvider
 function GH:EnsureSourceMapProvider()
     if pinProvider then return true end
     if not (WorldMapFrame and WorldMapFrame.AddDataProvider and
-        MapCanvasDataProviderMixin and CreateFromMixins) then return false end
+        MapCanvasDataProviderMixin and CreateFromMixins and type(MapCanvasPinMixin)=="table") then return false end
+    for k,v in pairs(MapCanvasPinMixin) do
+        if GearHunterSourceMapPinMixin[k]==nil then GearHunterSourceMapPinMixin[k]=v end
+    end
     local provider=CreateFromMixins(MapCanvasDataProviderMixin)
     function provider:RemoveAllData()
         if self:GetMap() then self:GetMap():RemoveAllPinsByTemplate("GearHunterSourceMapPinTemplate") end
@@ -100,7 +105,10 @@ function GH:OpenMap(mapID)
     end
     self:EnsureSourceMapProvider()
     if pinProvider then pcall(pinProvider.RefreshAllData,pinProvider) end
-    if opened and self.frame then self.frame:Hide() end
+    -- 0.5.6: hide all of Navigator while the map is open, then return to this
+    -- page when the map closes. Hiding only the Gear Hunter page left an empty
+    -- framed window covering the map with no way back.
+    if opened and NAV.StepAsideFor then NAV:StepAsideFor(WorldMapFrame) end
     return opened
 end
 function GH:SetWaypoint(mapID,x,y,label,kind)
@@ -152,8 +160,11 @@ function GH:OpenGuide(rec)
     end
     if not self:InitializeJournal() then self:Print("Adventure Guide unavailable.");return end
     if EncounterJournal_OpenJournal then
-        self:SafeCallback("Adventure Guide",EncounterJournal_OpenJournal,
+        local ok=self:SafeCallback("Adventure Guide",EncounterJournal_OpenJournal,
             rec.difficulty,rec.instanceID,rec.encounterID,nil,nil,rec.itemID,rec.tier)
+        -- The Adventure Guide would otherwise open behind full-screen Navigator.
+        if ok and EncounterJournal and EncounterJournal.IsShown and EncounterJournal:IsShown()
+            and NAV.StepAsideFor then NAV:StepAsideFor(EncounterJournal) end
     else self:Print("Press Shift+J to open the Adventure Guide: "..(rec.instance or "")) end
 end
 -- Manual pins are optional user corrections, NOT proof of Blizzard location.

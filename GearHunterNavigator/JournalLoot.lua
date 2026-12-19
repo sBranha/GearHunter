@@ -1,4 +1,8 @@
 local ADDON, GHN = ...
+-- 0.5.6: newer WoW clients keep these item functions under C_Item (or
+-- C_MerchantFrame). Use the old global when present, otherwise the new one.
+local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+local GetDetailedItemLevelInfo = GetDetailedItemLevelInfo or (C_Item and C_Item.GetDetailedItemLevelInfo)
 -- Opt-in, read-only Encounter Journal discovery. Never controls the character,
 -- simulates play, guesses drop item IDs, or claims missing journal data is BiS.
 local function Call(fn,...)
@@ -478,7 +482,23 @@ function GHN:TrackGearTarget()
     needsEligibilityCheck=e.needsEligibilityCheck}
   return true,"Tracked "..tostring(e.name).." (does not mark the loot as owned)."
 end
+-- Two scanners (this one and Gear Hunter's) change the Encounter Journal's
+-- selected tier, instance and loot filter. Only one may run at a time.
+function GHN:StopJournalUpgradeScan(reason)
+  local job=self.journalJob
+  if not job then return false end
+  self.journalJob=nil
+  RestoreJournal(job)
+  job.busy=false
+  job.status=reason or "Scan stopped."
+  return true
+end
 function GHN:ScanJournalUpgrades()
+  local engine=self.GearEngine
+  if engine and engine.scanRunning and engine.CancelJournalScan then
+    engine:CancelJournalScan()
+    self:Log("JOURNAL","Stopped Gear Hunter's journal scan so the Gear page scan can use the Encounter Journal.")
+  end
   self.gearSelected=nil
   self.gearSelectedData=nil
   self.gearSelectionManual=false

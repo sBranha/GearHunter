@@ -163,6 +163,8 @@ function GHN:TrackActiveQuest(id)
  if not id then return false,"Choose an active quest first." end
  if C_SuperTrack and type(C_SuperTrack.SetSuperTrackedQuestID)=="function" then
    local ok=pcall(C_SuperTrack.SetSuperTrackedQuestID,id)
+   -- Also add it to the objective tracker, matching the button's "Track" label.
+   if ok and C_QuestLog and type(C_QuestLog.AddQuestWatch)=="function" then pcall(C_QuestLog.AddQuestWatch,id) end
    if ok then return true,"Tracking the selected quest. Follow Blizzard's quest marker." end
  end
  return false,"Quest tracking is unavailable on this client. Open the WoW Quest Log."

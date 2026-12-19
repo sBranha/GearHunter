@@ -12,7 +12,18 @@ local function button(parent,label,x,y,w,h,click)
   b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y);b:SetSize(w,h);b:SetText(label)
   b:SetScript("OnClick",click);return b
 end
+local function clip(s,max) return GHN:ClipText(s,max) end
+-- Retail 10.1.5+ tracks achievements through C_ContentTracking. The older
+-- global functions are kept only as a fallback for clients that still have them.
+local function contentTrackingType()
+  return C_ContentTracking and Enum and Enum.ContentTrackingType and Enum.ContentTrackingType.Achievement
+end
 local function tracked(id)
+  local kind=contentTrackingType()
+  if kind and type(C_ContentTracking.IsTracking)=="function" then
+    local ok,value=pcall(C_ContentTracking.IsTracking,kind,id)
+    if ok then return value==true end
+  end
   if type(IsTrackedAchievement)=="function" then
     local ok,value=pcall(IsTrackedAchievement,id)
     if ok then return value==true end
@@ -22,6 +33,23 @@ local function tracked(id)
     if ok and type(ids)=="table" then for _,v in pairs(ids) do if v==id then return true end end end
   end
   return false
+end
+-- Returns true on success, plus whether the achievement is now tracked.
+local function setTracked(id,want)
+  local kind=contentTrackingType()
+  if kind and type(C_ContentTracking.StartTracking)=="function" and type(C_ContentTracking.StopTracking)=="function" then
+    local ok,err
+    if want then
+      ok,err=pcall(C_ContentTracking.StartTracking,kind,id)
+    else
+      local stopType=Enum.ContentTrackingStopType and Enum.ContentTrackingStopType.Manual
+      ok,err=pcall(C_ContentTracking.StopTracking,kind,id,stopType)
+    end
+    return ok,err
+  end
+  local action=want and AddTrackedAchievement or RemoveTrackedAchievement
+  if type(action)=="function" then return pcall(action,id) end
+  return false,"unavailable"
 end
 local function completedSafely(id,reported)
   if reported==true then return true end
@@ -36,13 +64,23 @@ local function scan()
   if type(GetCategoryList)~="function" or type(GetCategoryNumAchievements)~="function" then return entries,false end
   local ok,categories=pcall(GetCategoryList)
   if not ok or type(categories)~="table" then return entries,false end
-  for _,category in ipairs(categories) do
-    local name=tostring(category)
-    if type(GetCategoryInfo)=="function" then
-      local okName,categoryName=pcall(GetCategoryInfo,category)
-      if okName and type(categoryName)=="string" then name=categoryName end
+  -- Child category names repeat under different parents (for example
+  -- "Eastern Kingdoms" under both Quests and Exploration), so label each
+  -- category as "Parent > Child".
+  local titles,parents={},{}
+  if type(GetCategoryInfo)=="function" then
+    for _,category in ipairs(categories) do
+      local okName,categoryName,parentID=pcall(GetCategoryInfo,category)
+      if okName and type(categoryName)=="string" then titles[category]=categoryName;parents[category]=parentID end
     end
-    local okCount,count=pcall(GetCategoryNumAchievements,category)
+  end
+  for _,category in ipairs(categories) do
+    local name=titles[category] or tostring(category)
+    local parent=parents[category]
+    if type(parent)=="number" and parent>0 and titles[parent] then name=titles[parent].." > "..name end
+    -- includeAll=true also lists earlier/later steps of achievement series,
+    -- which the default count leaves out.
+    local okCount,count=pcall(GetCategoryNumAchievements,category,true)
     count=okCount and tonumber(count) or 0
     for index=1,count do
       local okEntry,id=pcall(GetAchievementInfo,category,index)
@@ -81,7 +119,7 @@ function GHN:CreateAchievementsPage()
     local nextIndex=1
     for i,name in ipairs(options) do if name==view.category then nextIndex=i%#options+1;break end end
     view.category=options[nextIndex]
-    view.categoryButton:SetText(view.category=="All" and "ALL CATEGORIES" or view.category:sub(1,22))
+    view.categoryButton:SetText(view.category=="All" and "ALL CATEGORIES" or clip(view.category,24))
     view.page=1;GHN:RefreshAchievements()
   end)
   view.summary=text(p,"Loading achievements...",22,-135,1015,24,13)
@@ -105,11 +143,16 @@ function GHN:CreateAchievementsPage()
   button(p,"TRACK ACHIEVEMENT",315,-517,208,32,function()
     if not view.selected then return end
     local already=tracked(view.selected.id)
-    local action=already and RemoveTrackedAchievement or AddTrackedAchievement
-    if type(action)=="function" then
-      local ok=pcall(action,view.selected.id)
-      view.notice:SetText(ok and (already and "Untrack requested." or "Tracking requested.") or "WoW did not allow this tracking change.")
-    else view.notice:SetText("Achievement tracking is not available in this WoW client.") end
+    local ok,err=setTracked(view.selected.id,not already)
+    if ok then
+      view.notice:SetText(already and "Untrack requested." or "Tracking requested.")
+    elseif err=="unavailable" then
+      view.notice:SetText("Achievement tracking is not available in this WoW client.")
+    else
+      view.notice:SetText("WoW did not allow this tracking change: "..tostring(err))
+      GHN:Log("ACHIEVEMENTS","Tracking change failed: "..tostring(err))
+    end
+    view.keepNotice=true
     GHN:RefreshAchievements()
   end)
   button(p,"OPEN BLIZZARD ACHIEVEMENTS",537,-517,294,32,function()
@@ -134,11 +177,24 @@ function GHN:CreateAchievementsPage()
     view.filterButton:SetText(string.upper(view.filter))
     view.page=1;GHN:RefreshAchievements()
   end)
+  -- CRITERIA_UPDATE fires constantly during play. It only changes progress
+  -- numbers, so it redraws the selected achievement's details (cheap) after a
+  -- short delay. Earned/login events mark the full list for one rescan.
   local listener=CreateFrame("Frame")
-  for _,eventName in ipairs({"ACHIEVEMENT_EARNED","CRITERIA_UPDATE","PLAYER_ENTERING_WORLD"}) do listener:RegisterEvent(eventName) end
-  listener:SetScript("OnEvent",function()
-    view.records=nil
-    if GHN.db and GHN.db.tab=="Achievements" and GHN.frame and GHN.frame:IsShown() then GHN:RefreshAchievements() end
+  for _,eventName in ipairs({"ACHIEVEMENT_EARNED","CRITERIA_UPDATE","PLAYER_ENTERING_WORLD","CONTENT_TRACKING_UPDATE","TRACKED_ACHIEVEMENT_LIST_CHANGED"}) do
+    pcall(listener.RegisterEvent,listener,eventName)
+  end
+  listener:SetScript("OnEvent",function(_,eventName)
+    if eventName=="ACHIEVEMENT_EARNED" or eventName=="PLAYER_ENTERING_WORLD" then view.records=nil end
+    if view.refreshPending then return end
+    view.refreshPending=true
+    local function run()
+      view.refreshPending=false
+      if GHN.db and GHN.db.tab=="Achievements" and GHN.frame and GHN.frame:IsShown() then
+        GHN:Safe("Achievements",function() GHN:RefreshAchievements() end)
+      end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(1,run) else run() end
   end)
   view.eventListener=listener
 end
@@ -158,6 +214,12 @@ function GHN:RefreshAchievements()
       return a:lower()<b:lower()
     end)
     view.categories=categories
+    -- Point the selection at the freshly scanned record so its status is current.
+    if view.selected then
+      for _,r in ipairs(view.records) do
+        if r.id==view.selected.id then view.selected=r;break end
+      end
+    end
   end
   local query=(view.search:GetText() or ""):lower():match("^%s*(.-)%s*$")
   local earned,results=0,{}
@@ -176,13 +238,13 @@ function GHN:RefreshAchievements()
     earned,total-earned,total,#results,view.page,pages))
   if not view.available then
     view.notice:SetText("WoW achievement APIs are unavailable. Try opening Blizzard's Achievements window.")
+  elseif view.keepNotice then view.keepNotice=nil
   else view.notice:SetText("Showing the achievements currently available from your logged-in WoW client.") end
   for i,b in ipairs(view.rows) do
     local r=results[(view.page-1)*10+i]
     b.record=r
     if r then
-      local label=(r.done and "[EARNED]  " or "[INCOMPLETE]  ")..r.name
-      if #label>79 then label=label:sub(1,76).."..." end
+      local label=clip((r.done and "[EARNED]  " or "[INCOMPLETE]  ")..r.name,79)
       b:SetText(label);b:Show()
     else b:Hide() end
   end
@@ -192,13 +254,14 @@ function GHN:RefreshAchievements()
       r.done and ("EARNED"..(r.date and " on "..r.date or "")) or "NOT YET EARNED",
       "Points: "..tostring(r.points),tracked(r.id) and "Currently tracked" or "Not tracked","",r.description,""}
     if type(GetAchievementNumCriteria)=="function" and type(GetAchievementCriteriaInfo)=="function" then
-      local n=tonumber(GetAchievementNumCriteria(r.id)) or 0
+      local okCount,count=pcall(GetAchievementNumCriteria,r.id)
+      local n=okCount and tonumber(count) or 0
       if n>0 then
         lines[#lines+1]="OBJECTIVES:"
         for i=1,math.min(n,9) do
           local okCriteria,desc,_,done,quantity,required=pcall(GetAchievementCriteriaInfo,r.id,i)
           if okCriteria and desc then
-            lines[#lines+1]=(done and "[Done] " or "[ ] ")..tostring(desc):sub(1,49)..
+            lines[#lines+1]=(done and "[Done] " or "[ ] ")..clip(desc,52)..
               (type(quantity)=="number" and type(required)=="number" and required>1 and (" ("..quantity.."/"..required..")") or "")
           end
         end

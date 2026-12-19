@@ -124,6 +124,13 @@ end
 function GHN:UpdateSmartTracker()
   local f=self.smartTracker
   if not (f and self.db) then return end
+  -- The Navigator window may be built after the tracker (for example by a
+  -- later /ghnav); hook it once whenever it exists.
+  if self.frame and self.frame.HookScript and not self.frame.ghnTrackerHooked then
+    self.frame.ghnTrackerHooked=true
+    self.frame:HookScript("OnShow",function()GHN:UpdateSmartTracker()end)
+    self.frame:HookScript("OnHide",function()GHN:UpdateSmartTracker()end)
+  end
   local enabled=self.db.smartTrackerEnabled~=false
   f:SetShown(enabled and not (self.frame and self.frame:IsShown()))
   if not enabled then return end
@@ -152,10 +159,10 @@ function GHN:SmartPrimaryAction()
   elseif g.kind=="Mount" then
     if g.guide.verified and g.guide.mapID and g.guide.x and g.guide.y then
       ok,msg=self:TakeMeThere(g.guide)
-    else self:Select("Mounts");self.frame:Show();return end
+    else self:OpenNavigator("Mounts");return end
   elseif g.kind=="Quest" then ok,msg=self:TrackActiveQuest(g.quest.id)
-  elseif g.kind=="Gear" then self:Select("Gear");self.frame:Show();return
-  else self:Select("Map");self.frame:Show();return end
+  elseif g.kind=="Gear" then self:OpenNavigator("Gear");return
+  else self:OpenNavigator("Map");return end
   self.smartHelpVisible=true
   if self.smartTracker and msg then self.smartTracker.detail:SetText(msg) end
   if ok==false then self:Log("SMART_TRACKER",msg or "Action was unavailable") end
@@ -167,8 +174,7 @@ function GHN:SmartNextAction()
     self.smartHelpVisible=false
     self:UpdateSmartTracker()
   else
-    self:Select(g and g.kind=="Quest" and "Quests" or g and g.kind=="Gear" and "Gear" or "Map")
-    self.frame:Show()
+    self:OpenNavigator(g and g.kind=="Quest" and "Quests" or g and g.kind=="Gear" and "Gear" or "Map")
   end
 end
 function GHN:ToggleSmartTracker()
@@ -217,44 +223,48 @@ function GHN:CreateSmartTracker()
   end)
   help:SetPoint("LEFT",f.next,"RIGHT",2,0)
   self.smartTracker=f
-  if self.frame and self.frame.HookScript then
-    self.frame:HookScript("OnShow",function()GHN:UpdateSmartTracker()end)
-    self.frame:HookScript("OnHide",function()GHN:UpdateSmartTracker()end)
-  end
   self:UpdateSmartTracker()
 end
 -- Picking a goal in the main interface immediately changes the tracker focus.
 -- Wrap only ordinary read-only UI selection methods; keep their original outcomes.
-local originalChooseMount=GHN.ChooseMount
-if originalChooseMount then
-  GHN.ChooseMount=function(self,...)
-    local result=originalChooseMount(self,...)
-    if self.db then self.db.smartTrackerMode="Mount" end
-    if self.UpdateSmartTracker then self:UpdateSmartTracker() end
-    return result
-  end
-end
-local originalTrackQuest=GHN.TrackActiveQuest
-if originalTrackQuest then
-  GHN.TrackActiveQuest=function(self,id)
-    local ok,msg=originalTrackQuest(self,id)
-    if ok and self.db then
-      self.db.smartQuestID=id
-      self.db.smartTrackerMode="Quest"
+-- 0.5.6: installed at PLAYER_LOGIN, after every file has loaded.
+-- TrackActiveQuest lives in ProgressPages.lua, which loads after this file,
+-- so wrapping it at load time silently did nothing.
+local hooksInstalled=false
+local function InstallTrackerHooks()
+  if hooksInstalled then return end
+  hooksInstalled=true
+  local originalChooseMount=GHN.ChooseMount
+  if originalChooseMount then
+    GHN.ChooseMount=function(self,...)
+      local result=originalChooseMount(self,...)
+      if self.db then self.db.smartTrackerMode="Mount" end
       if self.UpdateSmartTracker then self:UpdateSmartTracker() end
+      return result
     end
-    return ok,msg
   end
-end
-local originalTrackGear=GHN.TrackGearTarget
-if originalTrackGear then
-  GHN.TrackGearTarget=function(self,...)
-    local ok,msg=originalTrackGear(self,...)
-    if ok and self.db then
-      self.db.smartTrackerMode="Gear"
-      if self.UpdateSmartTracker then self:UpdateSmartTracker() end
+  local originalTrackQuest=GHN.TrackActiveQuest
+  if originalTrackQuest then
+    GHN.TrackActiveQuest=function(self,id)
+      local ok,msg=originalTrackQuest(self,id)
+      if ok and self.db then
+        self.db.smartQuestID=id
+        self.db.smartTrackerMode="Quest"
+        if self.UpdateSmartTracker then self:UpdateSmartTracker() end
+      end
+      return ok,msg
     end
-    return ok,msg
+  end
+  local originalTrackGear=GHN.TrackGearTarget
+  if originalTrackGear then
+    GHN.TrackGearTarget=function(self,...)
+      local ok,msg=originalTrackGear(self,...)
+      if ok and self.db then
+        self.db.smartTrackerMode="Gear"
+        if self.UpdateSmartTracker then self:UpdateSmartTracker() end
+      end
+      return ok,msg
+    end
   end
 end
 SLASH_GHNTRACK1="/ghtrack"
@@ -265,6 +275,7 @@ for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","ZONE_CHANGED","ZO
 end
 watcher:SetScript("OnEvent",function(_,event)
   if event=="PLAYER_LOGIN" then
+    GHN:Safe("SmartTracker hooks",InstallTrackerHooks)
     GHN:Safe("SmartTracker startup",function()GHN:CreateSmartTracker()end)
   elseif GHN.db then
     GHN:Safe("SmartTracker refresh",function()GHN:UpdateSmartTracker()end)
