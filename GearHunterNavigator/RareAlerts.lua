@@ -8,6 +8,8 @@ local ADDON, GHN = ...
 --   /ghrare treasure turn treasure alerts on or off (rares stay on)
 --   /ghrare autopin  turn automatic rare map pins on or off (on by default)
 --   /ghrare debug    list the minimap markers WoW reports right now
+-- Old-world rares with no minimap skull are caught from their nameplate,
+-- target or mouseover instead.
 
 local recent = {}     -- vignette key -> time announced
 GHN.liveDiscoveries = GHN.liveDiscoveries or {}  -- normalized name -> {time, mapID, x, y}
@@ -62,6 +64,33 @@ local function announce(kind, name, mapID, x, y)
   end
 end
 
+-- Shared by the minimap scan and the nameplate check: record the find,
+-- alert once per name every 5 minutes, and auto-pin rares.
+function GHN:ReportLiveFind(kind, name, mapID, x, y)
+  local db = options()
+  if not db or not db.rareAlerts then return false end
+  local now = GetTime and GetTime() or 0
+  local key = kind .. ":" .. norm(name)
+  GHN.liveDiscoveries[norm(name)] = {time = now, mapID = mapID, x = x, y = y, name = name, kind = kind}
+  if recent[key] and now - recent[key] <= 300 then return false end
+  recent[key] = now
+  GHN.lastLiveDiscovery = {kind = kind, name = name, mapID = mapID, x = x, y = y}
+  announce(kind, name, mapID, x, y)
+  -- Rares get the map pin and arrow straight away (treasures don't,
+  -- so a chest never steals the pin from a rare). /ghrare re-pins.
+  if kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and InCombatLockdown and InCombatLockdown() then
+    -- Map pins can't be placed mid-fight; drop it as soon as combat ends.
+    self.pendingAutoPin = {name = name, mapID = mapID, x = x, y = y}
+  elseif kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and self.PlaceMapPin then
+    local ok = self:PlaceMapPin(mapID, x, y, name, false)
+    if ok then self:RememberAutoPin(name, mapID, x, y) end
+    if ok and DEFAULT_CHAT_FRAME then
+      DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Map pin set on " .. name .. ". Follow the arrow.")
+    end
+  end
+  return true
+end
+
 function GHN:ScanLiveVignettes()
   local db = options()
   if not db or not db.rareAlerts then return end
@@ -89,29 +118,14 @@ function GHN:ScanLiveVignettes()
           if pos and pos.GetXY then x, y = pos:GetXY() end
           x, y = plain(x), plain(y)
         end
-        GHN.liveDiscoveries[norm(name)] = {time = now, mapID = mapID, x = x, y = y, name = name, kind = kind}
-        if not recent[key] or now - recent[key] > 300 then
-          recent[key] = now
-          GHN.lastLiveDiscovery = {kind = kind, name = name, mapID = mapID, x = x, y = y}
-          announce(kind, name, mapID, x, y)
-          -- Rares get the map pin and arrow straight away (treasures don't,
-          -- so a chest never steals the pin from a rare). /ghrare re-pins.
-          if kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and InCombatLockdown and InCombatLockdown() then
-            -- Map pins can't be placed mid-fight; drop it as soon as combat ends.
-            self.pendingAutoPin = {name = name, mapID = mapID, x = x, y = y}
-          elseif kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and self.PlaceMapPin then
-            local ok = self:PlaceMapPin(mapID, x, y, name, false)
-            if ok then self:RememberAutoPin(name, mapID, x, y) end
-            if ok and DEFAULT_CHAT_FRAME then
-              DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Map pin set on " .. name .. ". Follow the arrow.")
-            end
-          end
-          changed = true
-        end
+        if self:ReportLiveFind(kind, name, mapID, x, y) then changed = true end
       end
     end
   end
   if changed and self.RefreshMapDiscoveryPins then self:RefreshMapDiscoveryPins() end
+  -- Rares found by nameplate have no minimap marker: they count as present
+  -- while a living one is still on screen, so their pin and LIVE label stay.
+  if self.AddVisibleRareUnits then self:AddVisibleRareUnits(present) end
   self:CheckAutoPinCleared(present)
   self:ExpireDeadLive(present)
 end
@@ -277,3 +291,67 @@ if C_Timer and C_Timer.NewTicker then
     if not (InCombatLockdown and InCombatLockdown()) or GHN.autoPinned then GHN:ScanLiveVignettes() end
   end)
 end
+
+-- ------------------------------------------------------------- nameplates --
+-- Many old-world rares (Classic, Burning Crusade...) never got a minimap skull,
+-- so the minimap scan can't see them. WoW still marks them as rare on the unit
+-- itself, so check every nameplate, target and mouseover as it appears.
+-- Nameplates only show close by, so the rare's spot is taken as yours.
+local seenUnits = {}
+local function checkUnit(unit)
+  if not unit or not UnitExists or not call(UnitExists, unit) then return end
+  if call(UnitIsPlayer, unit) or call(UnitIsDead, unit) or call(UnitPlayerControlled, unit) then return end
+  local class = plain(call(UnitClassification, unit))
+  if class ~= "rare" and class ~= "rareelite" then return end
+  local guid = plain(call(UnitGUID, unit))
+  local name = plain(call(UnitName, unit))
+  if type(name) ~= "string" or name == "" then return end
+  if guid then
+    if seenUnits[guid] then return end
+    seenUnits[guid] = true
+  end
+  local mapID = C_Map and call(C_Map.GetBestMapForUnit, "player")
+  local x, y
+  if mapID and C_Map.GetPlayerMapPosition then
+    local pos = call(C_Map.GetPlayerMapPosition, mapID, "player")
+    if pos and pos.GetXY then x, y = pos:GetXY() end
+    x, y = plain(x), plain(y)
+  end
+  if GHN:ReportLiveFind("Rare", name, mapID, x, y) and GHN.RefreshMapDiscoveryPins then
+    GHN:RefreshMapDiscoveryPins()
+  end
+end
+GHN.CheckRareUnit = checkUnit
+
+local function livingRareName(unit)
+  if not call(UnitExists, unit) or call(UnitIsDead, unit) then return nil end
+  local class = plain(call(UnitClassification, unit))
+  if class ~= "rare" and class ~= "rareelite" then return nil end
+  local name = plain(call(UnitName, unit))
+  return type(name) == "string" and name ~= "" and name or nil
+end
+function GHN:AddVisibleRareUnits(present)
+  local units = {"target", "mouseover"}
+  if C_NamePlate and C_NamePlate.GetNamePlates then
+    for _, plate in ipairs(call(C_NamePlate.GetNamePlates) or {}) do
+      local token = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+      if token then units[#units + 1] = token end
+    end
+  end
+  for _, unit in ipairs(units) do
+    local name = livingRareName(unit)
+    if name then present[norm(name)] = true end
+  end
+end
+
+local np = CreateFrame("Frame")
+np:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+np:RegisterEvent("PLAYER_TARGET_CHANGED")
+np:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+np:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+np:SetScript("OnEvent", function(_, event, unit)
+  if event == "ZONE_CHANGED_NEW_AREA" then wipe(seenUnits) return end
+  if event == "PLAYER_TARGET_CHANGED" then unit = "target"
+  elseif event == "UPDATE_MOUSEOVER_UNIT" then unit = "mouseover" end
+  pcall(checkUnit, unit)
+end)
