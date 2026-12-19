@@ -50,6 +50,7 @@ SmartNavigation.lua
 GearEngineBridge.lua
 MapDiscoveryPins.lua
 MapDiscoveryPins.xml
+AchievementTreasures.lua
 ProgressPages.lua
 Achievements.lua
 UI.lua

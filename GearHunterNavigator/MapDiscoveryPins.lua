@@ -68,6 +68,7 @@ function GHNDiscoveryPinMixin:OnMouseEnter()
  GameTooltip:AddLine((r.category or "Discovery").." | "..string.format("%.1f, %.1f",r.x,r.y),.8,.9,1)
  GameTooltip:AddLine("Known location; spawn availability is not confirmed.",.8,.8,.8,true)
  if r.source then GameTooltip:AddLine("Source: "..r.source,.7,.85,1,true) end
+ if NAV.AddDiscoveryAchievementTooltip then NAV:AddDiscoveryAchievementTooltip(r) end
  GameTooltip:AddLine("Left-click: waypoint   Right-click: visited",.8,.9,.8)
  GameTooltip:Show()
 end
