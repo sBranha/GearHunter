@@ -485,6 +485,7 @@ function GH:CreateCharacterPanel(main)
         model:SetPoint("TOPLEFT",modelBack,"TOPLEFT",14,-14)
         model:SetPoint("BOTTOMRIGHT",modelBack,"BOTTOMRIGHT",-14,46)
         self.characterModel=model
+        if model.SetDoBlend then pcall(model.SetDoBlend,model,true) end
         self.characterModelNeedsRefresh=true
         self.characterFacing=self.characterFacing or 0
         self:EnableCharacterRotation(model)

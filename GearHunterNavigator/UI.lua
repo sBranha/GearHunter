@@ -1726,6 +1726,9 @@ local function BuildNavigatorUI(self)
       -- Fixed scene podium; PlaceCharacterAtPodium anchors model's bottom
       -- independently of size. The separate paper-doll remains untouched.
       model:SetSize(579,481)
+      -- Blend one animation into the next like WoW's character window does,
+      -- instead of snapping (the "jumpy glaives").
+      if model.SetDoBlend then pcall(model.SetDoBlend,model,true) end
       model:SetPoint("BOTTOM",self.characterStage,"TOP",0,-(602*.84))
       model:EnableMouse(true)
       self.characterModel=model
