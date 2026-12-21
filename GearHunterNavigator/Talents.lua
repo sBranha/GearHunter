@@ -54,9 +54,10 @@ local function findLoadout(specID, name)
   end
 end
 
--- Does this spec need talents set? No saved loadout, or 3+ points unspent.
+-- Does this spec need talents set? Only when points are actually left
+-- unspent (3 or more). A spec you've already filled in is left alone, even
+-- if you never saved it as a named loadout.
 function GHN:SpecNeedsTalents(specID)
-  if #savedLoadouts(specID) == 0 then return true end
   return unspentPoints() >= 3
 end
 
@@ -203,4 +204,7 @@ f:SetScript("OnEvent", function(_, event, unit)
 end)
 
 SLASH_GHTALENTS1 = "/ghtalents"
-SlashCmdList.GHTALENTS = function() GHN:ShowTalentPrompt(true) end
+SlashCmdList.GHTALENTS = function()
+  say("Unspent points right now: " .. tostring(unspentPoints()) .. ".")
+  GHN:ShowTalentPrompt(true)
+end
