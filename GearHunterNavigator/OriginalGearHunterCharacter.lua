@@ -507,7 +507,7 @@ function GH:CreateCharacterPanel(main)
         self.characterModelNeedsRefresh=true
         self.characterFacing=self.characterFacing or 0
         self:EnableCharacterRotation(model)
-        if model.SetUnit then pcall(model.SetUnit,model,"player") end
+        if model.SetUnit then pcall(model.SetUnit,model,"player",false,true) end
         self:ApplyCharacterModelView()
         self:SetCharacterFacing(self.characterFacing)
     else
@@ -611,7 +611,7 @@ function GH:RefreshCharacterPanel()
     -- actually changed; every reload restores the player's chosen facing.
     if self.characterModel and self.characterPanel:IsShown() and self.characterModelNeedsRefresh then
         if self.characterModel.SetUnit then
-            pcall(self.characterModel.SetUnit,self.characterModel,"player")
+            pcall(self.characterModel.SetUnit,self.characterModel,"player",false,true)
         end
         self:ApplyCharacterModelView()
         self.characterModelNeedsRefresh=false

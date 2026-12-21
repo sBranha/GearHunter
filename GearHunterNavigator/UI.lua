@@ -185,10 +185,8 @@ end
 -- the way WoW's own character window does it.
 local function matchSheath(m,state,force,reapply)
  if not (m and m.IsVisible and m:IsVisible()) then return end
- -- While you're on a mount, reloading the model would show you riding it.
- -- Wait until you're on foot; the state check below then catches up.
- if IsMounted and IsMounted() then m._wasMounted=true;return end
- if m._wasMounted then m._wasMounted=false;force=true end
+ -- The model always loads in your own form (never a mount or a drake you
+ -- turn into), so Z works mounted too.
  if force or state~=m._sheathState then
    local first=m._sheathState==nil
    m._sheathState=state
@@ -203,8 +201,7 @@ local function matchSheath(m,state,force,reapply)
      local token=m._sheathToken
      local function reload()
        if token~=m._sheathToken or not m:IsVisible() then return end
-       if IsMounted and IsMounted() then return end
-       pcall(m.SetUnit,m,"player")
+       pcall(m.SetUnit,m,"player",false,true)
        if reapply then pcall(reapply) end
      end
      C_Timer.After(.2,reload)
@@ -302,7 +299,7 @@ function GHN:RefreshCharacterStage(force)
    -- All calls are guarded because availability differs between WoW builds.
    local loaded=false
    if m.SetUnit then
-     local ok,result=pcall(m.SetUnit,m,"player")
+     local ok,result=pcall(m.SetUnit,m,"player",false,true)
      loaded=ok and result~=false
    end
    if loaded then
