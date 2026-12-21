@@ -22,6 +22,44 @@ GHN.RotationBars = {
     "Metamorphosis", "Spirit Bomb", "Soul Carver", "Immolation Aura", "Fel Devastation",
     "Sigil of Flame", "Felblade", "Demon Spikes", "Throw Glaive",
   },
+  [62] = {"Prismatic Bolt", "Arcane Barrage", "Arcane Missiles", "Arcane Blast", "Arcane Surge", "Touch of the Magi", "Arcane Orb", "Arcane Pulse", "Presence of Mind", "Evocation"},
+  [63] = {"Pyroblast", "Fire Blast", "Fireball", "Scorch", "Frostfire Bolt", "Combustion", "Meteor", "Flamestrike", "Time Warp"},
+  [64] = {"Glacial Spike", "Comet Storm", "Flurry", "Ice Lance", "Ray of Frost", "Frozen Orb", "Frostfire Bolt", "Frostbolt", "Blizzard", "Ice Nova", "Cone of Cold"},
+  [65] = {"Holy Shock", "Light of Dawn", "Word of Glory", "Eternal Flame", "Shield of the Righteous", "Flash of Light", "Judgment", "Holy Light", "Divine Toll", "Holy Prism", "Beacon of Virtue", "Holy Armaments", "Avenging Wrath", "Aura Mastery"},
+  [66] = {"Avenging Wrath", "Sacred Weapon", "Divine Toll", "Hammer of Light", "Consecration", "Avenger's Shield", "Shield of the Righteous", "Hammer of Wrath", "Judgment", "Blessed Hammer", "Hammer of the Righteous", "Word of Glory"},
+  [70] = {"Final Verdict", "Divine Storm", "Blade of Justice", "Hammer of Wrath", "Templar Strikes", "Judgment", "Crusader Strike", "Wake of Ashes", "Hammer of Light", "Avenging Wrath", "Execution Sentence", "Divine Toll", "Templar Slash"},
+  [71] = {"Mortal Strike", "Colossus Smash", "Cleave", "Execute", "Overpower", "Slam", "Rend", "Heroic Strike", "Avatar", "Bladestorm", "Ravager", "Demolish", "Sweeping Strikes", "Charge"},
+  [72] = {"Rampage", "Crushing Blow", "Bloodbath", "Execute", "Thunder Blast", "Thunder Clap", "Raging Blow", "Bloodthirst", "Whirlwind", "Recklessness", "Avatar", "Bladestorm", "Odyn's Fury", "Charge"},
+  [73] = {"Avatar", "Shield Slam", "Thunder Clap", "Revenge", "Ravager", "Demoralizing Shout", "Thunder Blast", "Execute", "Champion's Spear", "Demolish", "Shield Charge", "Shield Block", "Ignore Pain", "Shield Wall"},
+  [102] = {"Starsurge", "Wrath", "Starfire", "Moonfire", "Sunfire", "Starfall", "Celestial Alignment", "Incarnation: Chosen of Elune", "Force of Nature", "Fury of Elune", "Convoke the Spirits"},
+  [103] = {"Tiger's Fury", "Berserk", "Feral Frenzy", "Rake", "Rip", "Ferocious Bite", "Shred", "Convoke the Spirits", "Frantic Frenzy", "Chomp", "Moonfire", "Ravage", "Swipe", "Primal Wrath"},
+  [104] = {"Thrash", "Mangle", "Lunar Beam", "Red Moon", "Heart of the Wild", "Incarnation: Guardian of Ursoc", "Raze", "Ironfur", "Swipe", "Moonfire", "Barkskin", "Survival Instincts", "Frenzied Regeneration"},
+  [105] = {"Lifebloom", "Rejuvenation", "Regrowth", "Wild Growth", "Swiftmend", "Efflorescence", "Tranquility", "Convoke the Spirits", "Incarnation: Tree of Life", "Ironbark", "Innervate", "Nature's Swiftness", "Barkskin", "Wrath"},
+  [250] = {"Death Strike", "Marrowrend", "Blood Boil", "Heart Strike", "Death and Decay", "Consumption", "Reaper's Mark", "Dancing Rune Weapon", "Vampiric Strike", "Death's Caress", "Death Grip", "Raise Dead", "Anti-Magic Shell", "Vampiric Blood"},
+  [251] = {"Obliterate", "Frost Strike", "Howling Blast", "Frostscythe", "Glacial Advance", "Empower Rune Weapon", "Remorseless Winter", "Pillar of Frost", "Breath of Sindragosa", "Reaper's Mark", "Frostwyrm's Fury", "Raise Dead"},
+  [252] = {"Festering Strike", "Scourge Strike", "Outbreak", "Death Coil", "Epidemic", "Putrefy", "Soul Reaper", "Dark Transformation", "Army of the Dead", "Festering Scythe", "Blightfall", "Death and Decay", "Raise Abomination", "Summon Gargoyle"},
+  [253] = {"Barbed Shot", "Bestial Wrath", "Kill Command", "Cobra Shot", "Wild Thrash", "Black Arrow", "Wailing Arrow", "Hunter's Mark"},
+  [254] = {"Explosive Shot", "Aimed Shot", "Arcane Shot", "Rapid Fire", "Multi-Shot", "Volley", "Trueshot", "Kill Shot", "Black Arrow", "Steady Shot", "Moonlight Chakram", "Wailing Arrow", "Hunter's Mark", "Aspect of the Hydra"},
+  [255] = {"Kill Command", "Takedown", "Wildfire Bomb", "Boomstick", "Raptor Strike", "Moonlight Chakram", "Hunter's Mark"},
+  [256] = {"Power Word: Shield", "Penance", "Mind Blast", "Shadow Word: Pain", "Smite", "Void Shield", "Void Blast", "Power Word: Radiance", "Shadow Word: Death", "Flash Heal", "Evangelism", "Ultimate Penitence", "Pain Suppression", "Shadow Mend"},
+  [257] = {"Holy Word: Serenity", "Holy Word: Sanctify", "Prayer of Mending", "Flash Heal", "Prayer of Healing", "Holy Word: Chastise", "Benediction", "Holy Nova", "Smite", "Divine Hymn", "Apotheosis", "Guardian Spirit", "Halo", "Holy Fire"},
+  [258] = {"Vampiric Touch", "Shadow Word: Pain", "Shadow Word: Madness", "Mind Blast", "Void Volley", "Tentacle Slam", "Void Torrent", "Mind Flay", "Shadow Word: Death", "Voidform", "Power Infusion", "Halo", "Void Blast"},
+  [259] = {"Garrote", "Rupture", "Envenom", "Mutilate", "Deathmark", "Kingsbane", "Vanish", "Ambush", "Fan of Knives", "Crimson Tempest", "Thistle Tea", "Shiv", "Mark for Death"},
+  [260] = {"Roll the Bones", "Blade Flurry", "Keep It Rolling", "Adrenaline Rush", "Blade Rush", "Between the Eyes", "Preparation", "Killing Spree", "Dispatch", "Pistol Shot", "Sinister Strike"},
+  [261] = {"Shadow Dance", "Shadow Blades", "Shadowstrike", "Eviscerate", "Backstab", "Shuriken Storm", "Secret Technique", "Black Powder", "Coup de Grace", "Goremaw's Bite", "Vanish"},
+  [262] = {"Stormkeeper", "Ascendance", "Ancestral Swiftness", "Flame Shock", "Voltaic Blaze", "Lava Burst", "Elemental Blast", "Earth Shock", "Lightning Bolt", "Tempest", "Chain Lightning", "Earthquake"},
+  [263] = {"Voltaic Blaze", "Stormstrike", "Crash Lightning", "Lava Lash", "Windstrike", "Lightning Bolt", "Primordial Storm", "Sundering", "Doom Winds", "Ascendance", "Surging Totem", "Chain Lightning", "Tempest"},
+  [264] = {"Riptide", "Healing Stream Totem", "Chain Heal", "Healing Wave", "Unleash Life", "Nature's Swiftness", "Ancestral Swiftness", "Stormstream Totem", "Healing Rain", "Surging Totem", "Totemic Projection", "Spirit Link Totem", "Ascendance", "Healing Tide Totem"},
+  [265] = {"Agony", "Corruption", "Wither", "Unstable Affliction", "Haunt", "Malevolence", "Dark Harvest", "Summon Darkglare", "Seed of Corruption", "Drain Soul", "Shadow Bolt", "Malefic Grasp"},
+  [266] = {"Demonbolt", "Hand of Gul'dan", "Shadow Bolt", "Power Siphon", "Implosion", "Call Dreadstalkers", "Infernal Bolt", "Summon Demonic Tyrant", "Grimoire: Imp Lord", "Grimoire: Fel Ravager", "Summon Doomguard"},
+  [267] = {"Immolate", "Wither", "Summon Infernal", "Malevolence", "Shadowburn", "Soul Fire", "Chaos Bolt", "Cataclysm", "Infernal Bolt", "Channel Demonfire", "Conflagrate", "Incinerate", "Rain of Fire", "Havoc"},
+  [268] = {"Keg Smash", "Blackout Kick", "Tiger Palm", "Breath of Fire", "Purifying Brew", "Rushing Jade Wind", "Exploding Keg", "Invoke Niuzao, the Black Ox", "Black Ox Brew", "Celestial Brew", "Chi Burst", "Spinning Crane Kick", "Touch of Death"},
+  [269] = {"Fists of Fury", "Rising Sun Kick", "Whirling Dragon Punch", "Strike of the Windlord", "Blackout Kick", "Tiger Palm", "Spinning Crane Kick", "Rushing Wind Kick", "Invoke Xuen, the White Tiger", "Celestial Conduit", "Zenith", "Touch of Death", "Slicing Winds"},
+  [270] = {"Renewing Mist", "Vivify", "Enveloping Mist", "Rising Sun Kick", "Blackout Kick", "Spinning Crane Kick", "Rushing Wind Kick", "Thunder Focus Tea", "Mana Tea", "Sheilun's Gift", "Life Cocoon", "Invoke Yu'lon, the Jade Serpent", "Invoke Chi-Ji, the Red Crane", "Revival"},
+  [1467] = {"Fire Breath", "Eternity Surge", "Disintegrate", "Living Flame", "Azure Strike", "Azure Sweep", "Pyre", "Dragonrage", "Deep Breath", "Hover"},
+  [1468] = {"Stasis", "Temporal Anomaly", "Dream Breath", "Emerald Blossom", "Echo", "Reversion", "Merithra's Blessing", "Verdant Embrace", "Living Flame", "Fire Breath", "Tip the Scales", "Rewind", "Disintegrate", "Dream Flight", "Zephyr"},
+  [1473] = {"Ebon Might", "Breath of Eons", "Fire Breath", "Upheaval", "Eruption", "Prescience", "Tip the Scales", "Deep Breath", "Time Skip", "Hover", "Azure Strike", "Chrono Flame", "Blistering Scales"},
+  [1480] = {"Void Ray", "Consume", "Reap", "Void Metamorphosis", "Collapsing Star", "Devour", "Eradicate", "Cull", "Soul Immolation", "Voidblade", "Hungering Slash", "The Hunt", "Vengeful Retreat", "Reaper's Toll"},
 }
 
 local function plain(v)
@@ -44,6 +82,7 @@ local function knownSpell(name)
   local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(name)
   local id = info and plain(info.spellID)
   if not id then return end
+  if C_Spell.IsSpellPassive and C_Spell.IsSpellPassive(id) then return end
   local base = C_Spell.GetBaseSpell and plain(C_Spell.GetBaseSpell(id)) or id
   for _, sid in ipairs({base, id}) do
     if sid and ((IsPlayerSpell and IsPlayerSpell(sid)) or (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(sid))) then
