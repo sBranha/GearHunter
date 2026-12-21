@@ -248,6 +248,8 @@ function GH:GetCharacterScene()
     local file=tostring(requestedID).."/"..faction..".blp"
     return ART_ROOT..file,file,class,specID,race,faction,requestedID
 end
+-- Pixels to lower the character for scenes whose floor sits lower.
+local SCENE_FLOOR_DROP={EVOKER=26}
 function GH:UpdateCharacterBackground()
     local bg=self.characterBackground
     if not bg or not bg.scene then return end
@@ -277,6 +279,18 @@ function GH:UpdateCharacterBackground()
         if s and GetSpecializationInfo then specName=select(2,GetSpecializationInfo(s)) or "" end
         self.sceneIndicator:SetText(self.previewClass and ("PREVIEW  /  "..self.previewClass.."  /  "..faction:upper()) or
             (faction:upper().."  /  "..specName:upper().."  /  "..tostring(selectedID or "?")))
+    end
+    -- Some scene paintings put the floor lower than others; move the model
+    -- down so the feet stand on the platform instead of hovering over it.
+    if self.characterModel and self.characterModelBack then
+        local sceneClass=(selectedID and SPEC_CLASS[selectedID]) or class
+        local drop=SCENE_FLOOR_DROP[sceneClass] or 0
+        if self.characterModel._floorDrop~=drop then
+            self.characterModel._floorDrop=drop
+            self.characterModel:ClearAllPoints()
+            self.characterModel:SetPoint("TOPLEFT",self.characterModelBack,"TOPLEFT",14,-14-drop)
+            self.characterModel:SetPoint("BOTTOMRIGHT",self.characterModelBack,"BOTTOMRIGHT",-14,46-drop)
+        end
     end
     if self.UpdateOrnateFrame then self:UpdateOrnateFrame() end
 end
