@@ -196,18 +196,28 @@ local function announce(list)
   end
 end
 
+local quietUntil = 0
+local prompt
 function GHN:CheckBagUpgrades()
   if not opt("bagUpgrades") then return end
+  -- Right after gear is swapped a slot can be empty for a moment, which made
+  -- leftovers (like an old shortsword) look like upgrades. Wait it out.
+  local now = GetTime and GetTime() or 0
+  if now < quietUntil then
+    C_Timer.After(quietUntil - now + 0.2, function() pcall(GHN.CheckBagUpgrades, GHN) end)
+    return
+  end
   announce(self:FindBagUpgrades())
+  if prompt and prompt:IsShown() then self:NextEquipPrompt() end
 end
 
 -- ------------------------------------------------------ one-click equip --
-local prompt
 local function equipUpgrade(u)
   if not u then return end
   if InCombatLockdown and InCombatLockdown() then say("Can't change gear in combat. Try again after the fight.") return end
   local equip = (C_Item and C_Item.EquipItemByName) or EquipItemByName
   if not equip then say("This client can't equip from an addon.") return end
+  quietUntil = (GetTime and GetTime() or 0) + 2.5
   local ok = pcall(equip, u.link, u.slot)
   if ok then say("Equipped " .. u.link .. ".") end
 end
@@ -292,6 +302,9 @@ f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 f:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
 local pending = false
 f:SetScript("OnEvent", function(_, event, unit)
+  if event == "PLAYER_EQUIPMENT_CHANGED" then
+    quietUntil = math.max(quietUntil, (GetTime and GetTime() or 0) + 1.5)
+  end
   if event == "PLAYER_SPECIALIZATION_CHANGED" then
     if unit and unit ~= "player" then return end
     -- New spec, new rules: re-judge everything in your bags for it.
