@@ -203,6 +203,13 @@ function GHN:MatchCharacterSheath(force)
  local ok,state=pcall(GetSheathState)
  if not ok or type(state)~="number" then return end
  matchSheath(self.characterModel,state,force)
+ -- WoW's character-window display: tell its actor too.
+ local sc=self.characterModelScene
+ if sc and sc:IsVisible() and (force or state~=sc._sheathState) then
+   sc._sheathState=state
+   local okA,actor=pcall(sc.GetPlayerActor,sc)
+   if okA and actor and actor.SetSheathed then pcall(actor.SetSheathed,actor,state==1) end
+ end
  -- Gear Hunter's own Character tab has a second model.
  local gh=self.GearEngine
  matchSheath(gh and gh.characterModel,state,force)
@@ -1784,15 +1791,17 @@ local function BuildNavigatorUI(self)
     -- Preferred: the model scene WoW's character window uses ("PanningModelSceneMixinTemplate",
     -- scene 595). It rotates by dragging on its own.
     do
-      -- Off for now: it loads but draws nothing on this client. /ghmodel scene turns it on to test.
-      local okScene,sc=false,"disabled"
-      if self.db and self.db.tryCharacterScene then
+      -- On by default (tested live: it draws when given a fixed size).
+      -- /ghmodel scene switches back to the old model.
+      local okScene,sc=false,"switched off with /ghmodel scene"
+      if not (self.db and self.db.oldCharacterModel) then
         okScene,sc=pcall(CreateFrame,"ModelScene",nil,self.characterStage,"PanningModelSceneMixinTemplate")
       end
       if not okScene then GHN.characterSceneStatus="fallback model (no PanningModelSceneMixinTemplate: "..tostring(sc)..")" end
       if okScene and sc and sc.TransitionToModelSceneID then
-        sc:SetPoint("TOPLEFT",self.characterStage,"TOPLEFT",40,-20)
-        sc:SetPoint("BOTTOMRIGHT",self.characterStage,"BOTTOMRIGHT",-40,60)
+        sc:SetSize(520,470)
+        sc:SetPoint("BOTTOM",self.characterStage,"BOTTOM",0,95)
+        sc:SetFrameLevel(self.characterStage:GetFrameLevel()+3)
         sc:EnableMouse(true)
         sc:Hide()
         self.characterModelScene=sc
@@ -2242,8 +2251,8 @@ end
 SLASH_GHMODEL1="/ghmodel"
 SlashCmdList.GHMODEL=function(msg)
   if type(msg)=="string" and msg:lower():find("scene") and GHN.db then
-    GHN.db.tryCharacterScene=not GHN.db.tryCharacterScene
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Test scene "..(GHN.db.tryCharacterScene and "ON" or "OFF")..". Type /reload.") end
+    GHN.db.oldCharacterModel=not GHN.db.oldCharacterModel
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Character page will use "..(GHN.db.oldCharacterModel and "the old model" or "WoW's character-window display")..". Type /reload.") end
     return
   end
   if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Character page uses: "..tostring(GHN.characterSceneStatus or "old model (scene not tried yet)")) end
