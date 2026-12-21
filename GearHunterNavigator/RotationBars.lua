@@ -228,6 +228,9 @@ local function addTalentWindowButtons()
   make("This Week", 100, 338, function()
     if GHN.ToggleThisWeek then GHN:ToggleThisWeek() end
   end, "Great Vault progress, coffer keys and this week's Bountiful delves.")
+  make("Professions", 100, 442, function()
+    if GHN.ToggleProfessions then GHN:ToggleProfessions() end
+  end, "Skill, knowledge points to spend, and the patterns you still need with where they come from.")
 end
 
 local loader = CreateFrame("Frame")

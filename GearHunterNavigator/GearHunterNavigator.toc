@@ -61,6 +61,7 @@ Talents.lua
 RotationBars.lua
 SpecSwap.lua
 WeeklyTodo.lua
+Professions.lua
 ProgressPages.lua
 Achievements.lua
 UI.lua
