@@ -1,6 +1,6 @@
 local _, GHN = ...
--- Put your spec's main abilities on buttons 1 through 11 (keys 1-9, 0, -)
--- and Auto Attack on button 12 (=),
+-- Button 1 Auto Attack, button 2 WoW's Single-Button Assistant, then your
+-- spec's main abilities on 3 through = ,
 -- in the order the top-player rotation uses them, first = most important.
 -- Your old buttons are saved first; /ghbars undo puts them back.
 
@@ -93,20 +93,27 @@ function GHN:SetRotationBar(quiet)
   for _, name in ipairs(list) do
     local id = knownSpell(name)
     if id and not seen[id] then seen[id] = true; spells[#spells + 1] = {id = id, name = name} end
-    if #spells == 11 then break end
+    if #spells == 10 then break end
   end
   if #spells == 0 then say("None of the " .. (specName or "") .. " abilities are learned yet."); return end
   local slots = mainSlots()
   saveBar(specID, slots)
-  for i = 1, 11 do
-    local s = spells[i]
+  -- 1 = Auto Attack, 2 = WoW's one-button rotation helper (Single-Button
+  -- Assistant), 3 through = = the rotation in priority order. Don't want
+  -- the helper? Drag it off; /ghbars puts it back only when you run it.
+  placeOn(slots[1], function() pickupSpell(6603) end)
+  local assist = 1229376
+  local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo("Single-Button Assistant")
+  if info and plain(info.spellID) then assist = plain(info.spellID) end
+  placeOn(slots[2], function() pickupSpell(assist) end)
+  for i = 3, 12 do
+    local s = spells[i - 2]
     if s then placeOn(slots[i], function() pickupSpell(s.id) end) else clearSlot(slots[i]) end
   end
-  -- Auto Attack on the = key (button 12).
-  placeOn(slots[12], function() pickupSpell(6603) end)
   local names = {}
-  for i, s in ipairs(spells) do names[#names + 1] = i .. " " .. s.name end
-  say("Set buttons for " .. (specName or "your spec") .. ": " .. table.concat(names, ", ") .. ", = Auto Attack. (/ghbars undo puts your old ones back)")
+  local keys = {"3", "4", "5", "6", "7", "8", "9", "0", "-", "="}
+  for i, s in ipairs(spells) do names[#names + 1] = keys[i] .. " " .. s.name end
+  say("Set buttons for " .. (specName or "your spec") .. ": 1 Auto Attack, 2 Single-Button Assistant, " .. table.concat(names, ", ") .. ". (/ghbars undo puts your old ones back)")
 end
 
 function GHN:UndoRotationBar()
