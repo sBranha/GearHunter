@@ -406,8 +406,14 @@ function GH:ShowEquipmentUpgradeTooltip(owner,slotID,keepOriginal)
     end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(keepOriginal and "Click the nearby GH button for the full list" or
-        "Click this slot for the complete upgrade list",1,0.82,0.43,true)
+        "Click GH for the complete upgrade list",1,0.82,0.43,true)
     GameTooltip:Show()
+    -- This is the item you're wearing: WoW's auto-compare would open a second
+    -- "Equipped" tooltip showing the very same item. Hide it.
+    if hasInventoryItem then
+        local shop=GameTooltip.shoppingTooltips or {ShoppingTooltip1,ShoppingTooltip2}
+        for _,t in ipairs(shop) do if t and t.Hide then t:Hide() end end
+    end
 end
 
 local arrangement={
