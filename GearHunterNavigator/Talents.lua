@@ -151,7 +151,19 @@ local function loadName(build)
   return "GH " .. build[1]
 end
 
+-- After switching loadouts the game can leave the change waiting on the
+-- "Apply Changes" button; press it for you.
+local function commitPending()
+  local active = C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+  if active and C_Traits.ConfigHasStagedChanges and C_Traits.ConfigHasStagedChanges(active) then
+    if C_ClassTalents.CommitConfig then pcall(C_ClassTalents.CommitConfig, active)
+    else pcall(C_Traits.CommitConfig, active) end
+  end
+end
+
 local function applyLoadout(specID, id, label)
+  C_Timer.After(1.5, commitPending)
+  C_Timer.After(4, commitPending)
   local ok, result = pcall(C_ClassTalents.LoadConfig, id, true)
   if ok and result ~= 0 and result ~= false then
     if C_ClassTalents.UpdateLastSelectedSavedConfigID then
