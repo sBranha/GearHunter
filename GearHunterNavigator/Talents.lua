@@ -1,0 +1,206 @@
+local _, GHN = ...
+-- Top player talent builds: when the spec you're in has no talents set up
+-- (no saved loadout, or points left unspent), offer the top build for it
+-- (Raid, Mythic+ or Delves) and set it with one click. The builds live in
+-- Data/TalentBuilds.lua and are refreshed each patch.
+
+local function say(msg)
+  if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Gear Hunter Talents:|r " .. msg) end
+end
+
+local function plain(v)
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+local function currentSpec()
+  local index = GetSpecialization and GetSpecialization()
+  if not index then return end
+  local id, name, _, icon = GetSpecializationInfo(index)
+  return plain(id), plain(name), plain(icon)
+end
+
+-- Unspent talent points in the loadout you have on now.
+local function unspentPoints()
+  if not (C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_Traits) then return 0 end
+  local ok, configID = pcall(C_ClassTalents.GetActiveConfigID)
+  configID = ok and plain(configID)
+  if not configID then return 0 end
+  local okI, info = pcall(C_Traits.GetConfigInfo, configID)
+  if not okI or type(info) ~= "table" or type(info.treeIDs) ~= "table" then return 0 end
+  local total = 0
+  for _, treeID in ipairs(info.treeIDs) do
+    local okC, currencies = pcall(C_Traits.GetTreeCurrencyInfo, configID, treeID, false)
+    if okC and type(currencies) == "table" then
+      for _, c in ipairs(currencies) do
+        local q = plain(c.quantity)
+        if type(q) == "number" and q > 0 then total = total + q end
+      end
+    end
+  end
+  return total
+end
+
+local function savedLoadouts(specID)
+  if not (C_ClassTalents and C_ClassTalents.GetConfigIDsBySpecID) then return {} end
+  local ok, ids = pcall(C_ClassTalents.GetConfigIDsBySpecID, specID)
+  return (ok and type(ids) == "table") and ids or {}
+end
+
+local function findLoadout(specID, name)
+  for _, id in ipairs(savedLoadouts(specID)) do
+    local ok, info = pcall(C_Traits.GetConfigInfo, id)
+    if ok and type(info) == "table" and info.name == name then return id end
+  end
+end
+
+-- Does this spec need talents set? No saved loadout, or 3+ points unspent.
+function GHN:SpecNeedsTalents(specID)
+  if #savedLoadouts(specID) == 0 then return true end
+  return unspentPoints() >= 3
+end
+
+local function loadName(build)
+  return "GH " .. build[1]
+end
+
+local function applyLoadout(specID, id, label)
+  local ok, result = pcall(C_ClassTalents.LoadConfig, id, true)
+  if ok and result ~= 0 and result ~= false then
+    if C_ClassTalents.UpdateLastSelectedSavedConfigID then
+      pcall(C_ClassTalents.UpdateLastSelectedSavedConfigID, specID, id)
+    end
+    say("Set your talents to the top " .. label .. " build.")
+    return true
+  end
+  say("Couldn't switch to " .. label .. " yet. Open your talents (N) and pick it from the loadout list.")
+end
+
+function GHN:ApplyTopBuild(specID, build)
+  if InCombatLockdown and InCombatLockdown() then
+    say("You're in combat. Try again once you're out.")
+    return
+  end
+  local name = loadName(build)
+  -- Already imported before? Just switch to it.
+  local existing = findLoadout(specID, name)
+  if existing then return applyLoadout(specID, existing, build[1]) end
+
+  if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_PlayerSpells")
+  elseif LoadAddOn then pcall(LoadAddOn, "Blizzard_PlayerSpells") end
+  local talents = PlayerSpellsFrame and PlayerSpellsFrame.TalentsFrame
+  if not (talents and talents.ImportLoadout) then
+    say("WoW's talent window didn't open. Press N once, then try again (/ghtalents).")
+    return
+  end
+  local ok, success, err = pcall(talents.ImportLoadout, talents, build[2], name)
+  if not ok or success == false then
+    say("That build didn't fit this patch (" .. tostring(err or success or "unknown") .. "). It'll be refreshed next update.")
+    return
+  end
+  -- The import saves a new loadout; switch to it once the game has made it.
+  local tries = 0
+  local function finish()
+    tries = tries + 1
+    local id = findLoadout(specID, name)
+    if id then
+      local active = C_ClassTalents.GetLastSelectedSavedConfigID and C_ClassTalents.GetLastSelectedSavedConfigID(specID)
+      if active ~= id then applyLoadout(specID, id, build[1])
+      else say("Set your talents to the top " .. build[1] .. " build.") end
+    elseif tries < 6 then
+      C_Timer.After(0.5, finish)
+    else
+      say("Saved the " .. build[1] .. " build. Open your talents (N) to check it.")
+    end
+  end
+  C_Timer.After(0.5, finish)
+end
+
+local box
+local function makeBox()
+  box = CreateFrame("Frame", "GearHunterNavigatorTalentPrompt", UIParent, "BackdropTemplate")
+  box:SetPoint("TOP", UIParent, "TOP", 0, -240)
+  box:SetFrameStrata("DIALOG")
+  box:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
+  box:SetBackdropColor(0.02, 0.05, 0.09, 0.95)
+  box:SetBackdropBorderColor(1, 0.8, 0.25, 1)
+  box:EnableMouse(true); box:SetMovable(true); box:RegisterForDrag("LeftButton")
+  box:SetScript("OnDragStart", box.StartMoving)
+  box:SetScript("OnDragStop", box.StopMovingOrSizing)
+  box.icon = box:CreateTexture(nil, "ARTWORK")
+  box.icon:SetSize(36, 36); box.icon:SetPoint("TOPLEFT", 10, -10)
+  box.title = box:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  box.title:SetPoint("TOPLEFT", box.icon, "TOPRIGHT", 8, -1)
+  box.title:SetTextColor(1, 0.82, 0.2)
+  box.sub = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  box.sub:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -3)
+  box.close = CreateFrame("Button", nil, box, "UIPanelCloseButton")
+  box.close:SetPoint("TOPRIGHT", 2, 2)
+  box.close:SetScript("OnClick", function() box:Hide() end)
+  box.buttons = {}
+  box:Hide()
+end
+
+function GHN:ShowTalentPrompt(force)
+  local specID, specName, icon = currentSpec()
+  if not specID then return end
+  local data = GHN.TalentBuilds and GHN.TalentBuilds[specID]
+  if not data then
+    if force then say("No top build saved for " .. (specName or "this spec") .. " yet.") end
+    return
+  end
+  if not box then makeBox() end
+  box.icon:SetTexture(icon or 134400)
+  box.title:SetText("Set your " .. (specName or "") .. " talents?")
+  box.sub:SetText("Top player builds, patch " .. (GHN.TalentBuildsPatch or "?") .. ". Pick one:")
+  for _, b in ipairs(box.buttons) do b:Hide() end
+  local y = -54
+  for i, build in ipairs(data) do
+    local b = box.buttons[i]
+    if not b then
+      b = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+      b:SetSize(300, 24)
+      box.buttons[i] = b
+    end
+    b:ClearAllPoints(); b:SetPoint("TOP", box, "TOP", 0, y)
+    b:SetText(build[1])
+    b:SetScript("OnClick", function()
+      box:Hide()
+      GHN:ApplyTopBuild(specID, build)
+    end)
+    b:Show()
+    y = y - 28
+  end
+  box:SetSize(330, -y + 10)
+  box:Show()
+end
+
+-- Ask once per spec per session, when you log in or change spec.
+local asked = {}
+local function check()
+  local specID = currentSpec()
+  if not specID or asked[specID] then return end
+  if InCombatLockdown and InCombatLockdown() then return end
+  if not (GHN.TalentBuilds and GHN.TalentBuilds[specID]) then return end
+  if GHN:SpecNeedsTalents(specID) then
+    asked[specID] = true
+    GHN:ShowTalentPrompt()
+  end
+end
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("PLAYER_ENTERING_WORLD")
+f:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+f:RegisterEvent("TRAIT_CONFIG_UPDATED")
+f:SetScript("OnEvent", function(_, event, unit)
+  if event == "PLAYER_SPECIALIZATION_CHANGED" and unit and unit ~= "player" then return end
+  if event == "TRAIT_CONFIG_UPDATED" then
+    -- Talents just changed; nothing to ask unless we haven't asked yet.
+    C_Timer.After(1, function() pcall(check) end)
+    return
+  end
+  C_Timer.After(event == "PLAYER_ENTERING_WORLD" and 8 or 2, function() pcall(check) end)
+end)
+
+SLASH_GHTALENTS1 = "/ghtalents"
+SlashCmdList.GHTALENTS = function() GHN:ShowTalentPrompt(true) end
