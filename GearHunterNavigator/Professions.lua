@@ -132,12 +132,17 @@ function GHN:RefreshProfessions()
           -- of the patterns you're missing (read from each pattern's source).
           local specs, order = {}, {}
           for _, m in ipairs(rec.missing) do
-            local spec, perk, cost = (m.source or ""):match("Specialization:%s*(.-)%s+%-%s+(.-)%s*%((%d+)%)")
+            local src = m.source or ""
+            local spec, perk, cost = src:match("Specialization:%s*(.-)%s+%-%s+(.-)%s*%((%d+)%)")
+            if not spec then
+              spec, perk = src:match("Specialization:%s*(.-)%s+%-%s+(.-)%s*$")
+              if spec then perk = perk:gsub("%s+%u%l+:.*$", "") end
+            end
             if spec then
               if not specs[spec] then specs[spec] = {count = 0, perks = {}}; order[#order + 1] = spec end
               local sp = specs[spec]
               sp.count = sp.count + 1
-              local c = tonumber(cost) or 0
+              local c = tonumber(cost) or 999
               if not sp.perks[perk] or sp.perks[perk] > c then sp.perks[perk] = c end
             end
           end
@@ -152,7 +157,7 @@ function GHN:RefreshProfessions()
               local first = perks[1]
               lines[#lines + 1] = "      " .. (i == 1 and GREEN or WHITE) .. spec .. "|r" .. GREY .. " unlocks " .. specs[spec].count ..
                 " pattern" .. (specs[spec].count > 1 and "s" or "") ..
-                (first and ("; cheapest: " .. first.perk .. " at " .. first.c .. " points") or "") .. "|r"
+                (first and ("; start with " .. first.perk .. (first.c < 999 and (" (" .. first.c .. " points)") or "")) or "") .. "|r"
             end
           end
           if #rec.missing > 0 then
