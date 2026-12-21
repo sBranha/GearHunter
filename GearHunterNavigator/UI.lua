@@ -200,6 +200,26 @@ function GHN:RefreshCharacterStage(force)
   self.characterOrnateFrame:SetTexture(frame)
   if self.characterStageStatus then self.characterStageStatus:SetText("Original high-resolution Gear Hunter scene: "..desc)end
  end
+ -- Same 3D scene WoW's own character window uses (calm idle, same camera).
+ -- Falls back to the DressUpModel below if this client can't build it.
+ if self.characterModelScene and (force or self.characterModelNeedsRefresh) then
+   local sc=self.characterModelScene
+   local ok=pcall(function()
+     sc:TransitionToModelSceneID(595,CAMERA_TRANSITION_TYPE_IMMEDIATE,CAMERA_MODIFICATION_TYPE_DISCARD,true)
+     local actor=sc:GetPlayerActor()
+     assert(actor and actor:SetModelByUnit("player",false,true))
+   end)
+   if ok then
+     self.characterModelNeedsRefresh=false
+     sc:Show()
+     if self.characterModel then self.characterModel:Hide() end
+     if self.RefreshCharacterEquipment then self:RefreshCharacterEquipment() end
+     return
+   end
+   sc:Hide()
+   self.characterModelScene=nil
+   if self.characterModel then self.characterModel:Show() end
+ end
  if self.characterModel and (force or self.characterModelNeedsRefresh) then
    self.characterModelNeedsRefresh=false
    local m=self.characterModel
@@ -215,12 +235,6 @@ function GHN:RefreshCharacterStage(force)
    if loaded then
      if m.RefreshUnit then pcall(m.RefreshUnit,m) end
      if m.Dress then pcall(m.Dress,m) end
-     -- Calm standing pose like WoW's own character window: weapons put away
-     -- (otherwise a combat stance with glaives out loops and looks twitchy).
-     -- Done a moment later, once the model has finished loading.
-     if m.SetSheathed and C_Timer and C_Timer.After then
-       C_Timer.After(.3,function() if m:IsShown() then pcall(m.SetSheathed,m,true) end end)
-     end
    else
      self:Log("MODEL","Unable to display player model; equipped slot icons are still available.")
    end
@@ -1706,10 +1720,22 @@ local function BuildNavigatorUI(self)
     else
       Txt(self.characterStage,"Live model unavailable on this game client.",31,-270,550,42,16,C.warn)
     end
+    -- Preferred: the model scene WoW's character window uses ("PanningModelSceneMixinTemplate",
+    -- scene 595). It rotates by dragging on its own.
+    do
+      local okScene,sc=pcall(CreateFrame,"ModelScene",nil,self.characterStage,"PanningModelSceneMixinTemplate")
+      if okScene and sc and sc.TransitionToModelSceneID then
+        sc:SetPoint("TOPLEFT",self.characterStage,"TOPLEFT",40,-20)
+        sc:SetPoint("BOTTOMRIGHT",self.characterStage,"BOTTOMRIGHT",-40,60)
+        sc:EnableMouse(true)
+        sc:Hide()
+        self.characterModelScene=sc
+      end
+    end
     -- Art-only overlay; positioned above the model but no mouse input.
     local over=CreateFrame("Frame",nil,self.characterStage)
     over:SetAllPoints(self.characterStage)
-    over:SetFrameLevel((model and model.GetFrameLevel and model:GetFrameLevel() or self.characterStage:GetFrameLevel())+2)
+    over:SetFrameLevel(math.max(model and model.GetFrameLevel and model:GetFrameLevel() or 0,self.characterModelScene and self.characterModelScene:GetFrameLevel() or 0,self.characterStage:GetFrameLevel())+2)
     self.characterOrnateFrame=Image(over,BASE.."shield.tga",0,0,611,602)
     self.characterOrnateFrame:SetTexCoord(0,1,0,1)
     self.characterViewLabel=Txt(over,"FEET ANCHORED TO PLATFORM | DRAG TO ROTATE",79,-560,456,23,12,C.gold)
