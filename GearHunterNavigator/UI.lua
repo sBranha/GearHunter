@@ -216,10 +216,11 @@ function GHN:RefreshCharacterStage(force)
      if m.RefreshUnit then pcall(m.RefreshUnit,m) end
      if m.Dress then pcall(m.Dress,m) end
      -- Calm standing pose like WoW's own character window: weapons put away
-     -- and the plain idle animation (otherwise a combat stance with glaives
-     -- out loops and looks twitchy).
-     if m.SetSheathed then pcall(m.SetSheathed,m,true) end
-     if m.SetAnimation then pcall(m.SetAnimation,m,0) end
+     -- (otherwise a combat stance with glaives out loops and looks twitchy).
+     -- Done a moment later, once the model has finished loading.
+     if m.SetSheathed and C_Timer and C_Timer.After then
+       C_Timer.After(.3,function() if m:IsShown() then pcall(m.SetSheathed,m,true) end end)
+     end
    else
      self:Log("MODEL","Unable to display player model; equipped slot icons are still available.")
    end
@@ -1682,16 +1683,6 @@ local function BuildNavigatorUI(self)
       -- Fixed scene podium; PlaceCharacterAtPodium anchors model's bottom
       -- independently of size. The separate paper-doll remains untouched.
       model:SetSize(579,481)
-      -- Keep the loaded model when the page hides, so switching tabs doesn't
-      -- reload it (each reload flashes).
-      if model.SetKeepModelOnHide then pcall(model.SetKeepModelOnHide,model,true) end
-      -- Some builds reset the pose after the model finishes loading.
-      if model.HasScript and model:HasScript("OnModelLoaded") then
-        model:SetScript("OnModelLoaded",function(m)
-          if m.SetSheathed then pcall(m.SetSheathed,m,true) end
-          if m.SetAnimation then pcall(m.SetAnimation,m,0) end
-        end)
-      end
       model:SetPoint("BOTTOM",self.characterStage,"TOP",0,-(602*.84))
       model:EnableMouse(true)
       self.characterModel=model
