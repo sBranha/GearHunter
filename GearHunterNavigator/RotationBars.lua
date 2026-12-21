@@ -137,6 +137,10 @@ function GHN:SetRotationBar(quiet)
   if #spells == 0 then say("None of the " .. (specName or "") .. " abilities are learned yet."); return end
   local slots = mainSlots()
   saveBar(specID, slots)
+  do
+    local d = GHN.db or GearHunterNavigatorDB
+    if d then d.barsLaidOut = d.barsLaidOut or {}; d.barsLaidOut[specID] = true end
+  end
   -- 1 = Auto Attack, 2 = WoW's one-button rotation helper (Single-Button
   -- Assistant), 3 through = = the rotation in priority order. Don't want
   -- the helper? Drag it off; /ghbars puts it back only when you run it.
@@ -221,6 +225,9 @@ local function addTalentWindowButtons()
   make("Top Talent Build", 140, 194, function()
     if GHN.ShowTalentPrompt then GHN:ShowTalentPrompt(true) end
   end, "Pick the top Raid, Mythic+ or Delves build for this spec.")
+  make("This Week", 100, 338, function()
+    if GHN.ToggleThisWeek then GHN:ToggleThisWeek() end
+  end, "Great Vault progress, coffer keys and this week's Bountiful delves.")
 end
 
 local loader = CreateFrame("Frame")

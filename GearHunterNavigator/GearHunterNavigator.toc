@@ -59,6 +59,8 @@ BagUpgrades.lua
 Data/TalentBuilds.lua
 Talents.lua
 RotationBars.lua
+SpecSwap.lua
+WeeklyTodo.lua
 ProgressPages.lua
 Achievements.lua
 UI.lua
