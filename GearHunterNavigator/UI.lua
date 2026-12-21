@@ -189,15 +189,27 @@ function GHN:AdjustCharacterCamera(sizeDelta,groundDelta)
 end
 -- Weapons in or out, like you: Z (sheathe) in game is mirrored on the model,
 -- the way WoW's own character window does it.
-function GHN:MatchCharacterSheath(force)
- local m=self.characterModel
- if not (m and m.SetSheathed and GetSheathState) then return end
- local ok,state=pcall(GetSheathState)
- if not ok or type(state)~="number" then return end
+local function matchSheath(m,state,force)
+ if not (m and m.SetSheathed and m.IsVisible and m:IsVisible()) then return end
  if force or state~=m._sheathState then
    m._sheathState=state
    pcall(m.SetSheathed,m,state==1)
+   -- Restart the standing pose so the new weapon state shows right away.
+   if m.SetAnimation then pcall(m.SetAnimation,m,0) end
  end
+end
+function GHN:MatchCharacterSheath(force)
+ if not GetSheathState then return end
+ local ok,state=pcall(GetSheathState)
+ if not ok or type(state)~="number" then return end
+ matchSheath(self.characterModel,state,force)
+ -- Gear Hunter's own Character tab has a second model.
+ local gh=self.GearEngine
+ matchSheath(gh and gh.characterModel,state,force)
+end
+-- One small timer for both pages (only does work while a model is visible).
+if C_Timer and C_Timer.NewTicker then
+ C_Timer.NewTicker(.25,function() GHN:MatchCharacterSheath(false) end)
 end
 function GHN:RefreshCharacterStage(force)
  if not self.characterScene or not self.db then return end
@@ -1758,11 +1770,7 @@ local function BuildNavigatorUI(self)
       end)
       model:SetScript("OnMouseUp",function(m) m._dragging=false;m._lastX=nil end)
       model:SetScript("OnHide",function(m)m._dragging=false;m._lastX=nil end)
-      local sheathTick=0
-      model:SetScript("OnUpdate",function(m,el)
-        -- Check the sheathe state a few times a second while the page is open.
-        sheathTick=sheathTick+(el or 0)
-        if sheathTick>=.25 then sheathTick=0;GHN:MatchCharacterSheath(false) end
+      model:SetScript("OnUpdate",function(m)
         if not m._dragging then return end
         if IsMouseButtonDown and not IsMouseButtonDown("LeftButton")then m._dragging=false;return end
         local x=GetCursorPosition and GetCursorPosition()
