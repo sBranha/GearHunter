@@ -63,7 +63,8 @@ end
 function GearHunterSourceMapPinMixin:OnMouseEnter()
     if GameTooltip then
         GameTooltip:SetOwner(self,"ANCHOR_CURSOR")
-        GameTooltip:SetText(self.locationLabel or "Gear Hunter source",1,0.82,0.32)
+        GameTooltip:ClearLines()
+        GameTooltip:AddLine(self.locationLabel or "Gear Hunter source",1,0.82,0.32)
         GameTooltip:Show()
     end
 end
