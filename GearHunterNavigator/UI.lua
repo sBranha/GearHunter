@@ -204,16 +204,34 @@ function GHN:RefreshCharacterStage(force)
  -- Falls back to the DressUpModel below if this client can't build it.
  if self.characterModelScene and (force or self.characterModelNeedsRefresh) then
    local sc=self.characterModelScene
+   -- The scene has to be visible (and sized) when its camera is set up, or
+   -- the camera stays unset and nothing is drawn.
+   sc:Show()
+   if self.characterModel then self.characterModel:Hide() end
    local ok,err=pcall(function()
      sc:TransitionToModelSceneID(595,CAMERA_TRANSITION_TYPE_IMMEDIATE or 1,CAMERA_MODIFICATION_TYPE_DISCARD or 1,true)
      local actor=sc.GetPlayerActor and sc:GetPlayerActor()
      if not actor then error("scene 595 has no player actor") end
      actor:SetModelByUnit("player",false,true)
+     if sc.ResetCameras then pcall(sc.ResetCameras,sc) end
    end)
    self.characterSceneStatus=ok and "WoW character-sheet scene" or ("fallback model ("..tostring(err)..")")
    if ok then
      self.characterModelNeedsRefresh=false
      sc:Show()
+     -- Run it once more next frame, after the page itself is on screen.
+     if C_Timer and C_Timer.After and not sc._secondPass then
+       sc._secondPass=true
+       C_Timer.After(.05,function()
+         sc._secondPass=false
+         if not sc:IsVisible() then return end
+         pcall(function()
+           sc:TransitionToModelSceneID(595,CAMERA_TRANSITION_TYPE_IMMEDIATE or 1,CAMERA_MODIFICATION_TYPE_DISCARD or 1,true)
+           local a=sc:GetPlayerActor()
+           if a then a:SetModelByUnit("player",false,true) end
+         end)
+       end)
+     end
      if self.characterModel then self.characterModel:Hide() end
      if self.RefreshCharacterEquipment then self:RefreshCharacterEquipment() end
      return
