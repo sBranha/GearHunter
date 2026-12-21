@@ -71,6 +71,76 @@ function GHN:SpecNeedsTalents(specID)
   return unspentPoints() >= 3
 end
 
+
+-- Read a talent import string ourselves (the same format WoW's Import box
+-- uses), so it works without WoW's talent window being open on this spec.
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64V = {}
+for i = 1, #B64 do B64V[B64:sub(i, i)] = i - 1 end
+
+local function reader(text)
+  local bits, n = {}, 0
+  for i = 1, #text do
+    local v = B64V[text:sub(i, i)]
+    if not v then return nil end
+    for b = 0, 5 do n = n + 1; bits[n] = math.floor(v / 2 ^ b) % 2 end
+  end
+  local pos = 0
+  return function(count)
+    local val = 0
+    for b = 0, count - 1 do
+      pos = pos + 1
+      val = val + (bits[pos] or 0) * 2 ^ b
+    end
+    return val
+  end
+end
+
+local function buildEntries(code, specID, configID)
+  local read = reader(code)
+  if not read then return nil, "bad characters" end
+  local version, codeSpec = read(8), read(16)
+  for _ = 1, 16 do read(8) end -- tree hash
+  if version ~= 2 then return nil, "string version " .. version end
+  if codeSpec ~= specID then return nil, "string is for another spec" end
+  local treeID = C_ClassTalents.GetTraitTreeForSpec and C_ClassTalents.GetTraitTreeForSpec(specID)
+  if not treeID then
+    local info = C_Traits.GetConfigInfo(configID)
+    treeID = info and info.treeIDs and info.treeIDs[1]
+  end
+  if not treeID then return nil, "no talent tree" end
+  local entries = {}
+  for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+    local selected = read(1) == 1
+    local purchased, partial, ranks, isChoice, choice = false, false, 0, false, 0
+    if selected then
+      purchased = read(1) == 1
+      if purchased then
+        partial = read(1) == 1
+        if partial then ranks = read(6) end
+        isChoice = read(1) == 1
+        if isChoice then choice = read(2) + 1 end
+      end
+    end
+    if selected then
+      local node = C_Traits.GetNodeInfo(configID, nodeID)
+      if node and node.ID and node.ID ~= 0 then
+        local entryID
+        if isChoice then entryID = node.entryIDs and node.entryIDs[choice]
+        else entryID = (node.activeEntry and node.activeEntry.entryID) or (node.entryIDs and node.entryIDs[1]) end
+        entries[#entries + 1] = {
+          nodeID = node.ID,
+          ranksGranted = purchased and 0 or (node.ranksGranted or 0),
+          ranksPurchased = purchased and (partial and ranks or node.maxRanks) or 0,
+          selectionEntryID = entryID,
+        }
+      end
+    end
+  end
+  if #entries == 0 then return nil, "no talents in string" end
+  return entries
+end
+
 local function loadName(build)
   return "GH " .. build[1]
 end
@@ -97,16 +167,27 @@ function GHN:ApplyTopBuild(specID, build)
   local existing = findLoadout(specID, name)
   if existing then return applyLoadout(specID, existing, build[1]) end
 
-  if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_PlayerSpells")
-  elseif LoadAddOn then pcall(LoadAddOn, "Blizzard_PlayerSpells") end
-  local talents = PlayerSpellsFrame and PlayerSpellsFrame.TalentsFrame
-  if not (talents and talents.ImportLoadout) then
-    say("WoW's talent window didn't open. Press N once, then try again (/ghtalents).")
-    return
+  local configID = C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+  local okB, entries, why = pcall(buildEntries, build[2], specID, configID)
+  if not okB then entries, why = nil, tostring(entries) end
+  local imported, err = false, why
+  if entries and C_ClassTalents.ImportLoadout then
+    local okI, res, msg = pcall(C_ClassTalents.ImportLoadout, configID, entries, name)
+    imported = okI and res ~= false
+    err = (not okI and tostring(res)) or msg
   end
-  local ok, success, err = pcall(talents.ImportLoadout, talents, build[2], name)
-  if not ok or success == false then
-    say("That build didn't fit this patch (" .. tostring(err or success or "unknown") .. "). It'll be refreshed next update.")
+  if not imported then
+    -- Fall back to WoW's own talent window import.
+    if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_PlayerSpells") end
+    local talents = PlayerSpellsFrame and PlayerSpellsFrame.TalentsFrame
+    if talents and talents.ImportLoadout then
+      local ok, success, e2 = pcall(talents.ImportLoadout, talents, build[2], name)
+      imported = ok and success ~= false
+      err = err or e2
+    end
+  end
+  if not imported then
+    say("Couldn't set that build (" .. tostring(err or "unknown") .. "). Your talents weren't changed.")
     return
   end
   -- The import saves a new loadout; switch to it once the game has made it.
