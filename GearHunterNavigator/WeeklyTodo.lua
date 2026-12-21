@@ -143,6 +143,17 @@ local function delveLines()
   return out, list
 end
 
+function GHN:PinDelve(d)
+  local pos = d.poi and d.poi.position
+  if not (pos and C_Map.SetUserWaypoint and UiMapPoint) then return end
+  local x, y = pos:GetXY()
+  C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(d.map, x, y))
+  if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+  if DEFAULT_CHAT_FRAME then
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Gear Hunter:|r Pinned " .. d.name .. " (" .. d.zone .. "). Follow the arrow.")
+  end
+end
+
 -- Window -------------------------------------------------------------------
 local win
 local function makeWindow()
@@ -165,6 +176,7 @@ local function makeWindow()
   win.refresh = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
   win.refresh:SetSize(80, 22); win.refresh:SetPoint("TOPRIGHT", -32, -10); win.refresh:SetText("Refresh")
   win.refresh:SetScript("OnClick", function() GHN:RefreshThisWeek() end)
+  win.delveButtons = {}
   win.text = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   win.text:SetPoint("TOPLEFT", 16, -44)
   win.text:SetWidth(428)
@@ -185,10 +197,51 @@ function GHN:RefreshThisWeek()
   local lines = {}
   section(lines, "GREAT VAULT", vaultLines())
   section(lines, "COFFER KEYS", keyLines())
-  local delves = delveLines()
-  section(lines, "BOUNTIFUL DELVES", delves)
+  local delves, list = delveLines()
+  section(lines, "BOUNTIFUL DELVES", {})
   win.text:SetText(table.concat(lines, "\n"))
-  win:SetHeight(math.max(200, win.text:GetStringHeight() + 64))
+  -- Delves are buttons: click one to drop a map pin and point you there.
+  for _, b in ipairs(win.delveButtons) do b:Hide() end
+  local y = -44 - win.text:GetStringHeight() + 6
+  local rows = list and #list > 0 and list or nil
+  local n = rows and #rows or #delves
+  for i = 1, n do
+    local b = win.delveButtons[i]
+    if not b then
+      b = CreateFrame("Button", nil, win)
+      b:SetSize(420, 18)
+      b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      b.label:SetPoint("LEFT", 6, 0); b.label:SetJustifyH("LEFT")
+      b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+      win.delveButtons[i] = b
+    end
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", win, "TOPLEFT", 16, y)
+    b.label:SetText(delves[i] or "")
+    local d = rows and rows[i]
+    b:SetScript("OnClick", d and function() GHN:PinDelve(d) end or nil)
+    b:SetScript("OnEnter", d and function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines()
+      GameTooltip:AddLine(d.name, 1, 0.82, 0.2)
+      GameTooltip:AddLine("Click to put a pin on the map and point you there.", 1, 1, 1, true)
+      GameTooltip:Show() end or nil)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:Show()
+    y = y - 19
+  end
+  if rows then
+    local b = win.delveButtons[n + 1]
+    if not b then
+      b = CreateFrame("Button", nil, win)
+      b:SetSize(420, 18)
+      b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      b.label:SetPoint("LEFT", 6, 0); b.label:SetJustifyH("LEFT")
+      win.delveButtons[n + 1] = b
+    end
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", win, "TOPLEFT", 16, y)
+    b.label:SetText(delves[n + 1] or ""); b:SetScript("OnClick", nil); b:SetScript("OnEnter", nil)
+    b:Show(); y = y - 19
+  end
+  win:SetHeight(math.max(200, -y + 20))
 end
 
 function GHN:ToggleThisWeek()
