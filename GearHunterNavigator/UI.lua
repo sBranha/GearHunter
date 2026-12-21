@@ -187,6 +187,18 @@ function GHN:AdjustCharacterCamera(sizeDelta,groundDelta)
  self.db.characterGroundAdjustment=math.max(-35,math.min(35,ground+(groundDelta or 0)))
  self:ApplyCharacterCamera()
 end
+-- Weapons in or out, like you: Z (sheathe) in game is mirrored on the model,
+-- the way WoW's own character window does it.
+function GHN:MatchCharacterSheath(force)
+ local m=self.characterModel
+ if not (m and m.SetSheathed and GetSheathState) then return end
+ local ok,state=pcall(GetSheathState)
+ if not ok or type(state)~="number" then return end
+ if force or state~=m._sheathState then
+   m._sheathState=state
+   pcall(m.SetSheathed,m,state==1)
+ end
+end
 function GHN:RefreshCharacterStage(force)
  if not self.characterScene or not self.db then return end
  local scene,frame,desc=CurrentScene()
@@ -260,7 +272,11 @@ function GHN:RefreshCharacterStage(force)
      -- animation (0) instead of the combat-ready loop. Set after the model
      -- has had a moment to load, and once more in case the first is early.
      if m.SetAnimation and C_Timer and C_Timer.After then
-       local function stand() if m:IsShown() then pcall(m.SetAnimation,m,0) end end
+       local function stand()
+         if not m:IsShown() then return end
+         pcall(m.SetAnimation,m,0)
+         GHN:MatchCharacterSheath(true)
+       end
        C_Timer.After(.3,stand)
        C_Timer.After(1.2,stand)
      end
@@ -1729,6 +1745,7 @@ local function BuildNavigatorUI(self)
       -- Blend one animation into the next like WoW's character window does,
       -- instead of snapping (the "jumpy glaives").
       if model.SetDoBlend then pcall(model.SetDoBlend,model,true) end
+
       model:SetPoint("BOTTOM",self.characterStage,"TOP",0,-(602*.84))
       model:EnableMouse(true)
       self.characterModel=model
@@ -1741,7 +1758,11 @@ local function BuildNavigatorUI(self)
       end)
       model:SetScript("OnMouseUp",function(m) m._dragging=false;m._lastX=nil end)
       model:SetScript("OnHide",function(m)m._dragging=false;m._lastX=nil end)
-      model:SetScript("OnUpdate",function(m)
+      local sheathTick=0
+      model:SetScript("OnUpdate",function(m,el)
+        -- Check the sheathe state a few times a second while the page is open.
+        sheathTick=sheathTick+(el or 0)
+        if sheathTick>=.25 then sheathTick=0;GHN:MatchCharacterSheath(false) end
         if not m._dragging then return end
         if IsMouseButtonDown and not IsMouseButtonDown("LeftButton")then m._dragging=false;return end
         local x=GetCursorPosition and GetCursorPosition()
