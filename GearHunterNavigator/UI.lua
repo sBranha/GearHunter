@@ -183,20 +183,33 @@ function GHN:AdjustCharacterCamera(sizeDelta,groundDelta)
 end
 -- Weapons in or out, like you: Z (sheathe) in game is mirrored on the model,
 -- the way WoW's own character window does it.
-local function matchSheath(m,state,force)
- if not (m and m.SetSheathed and m.IsVisible and m:IsVisible()) then return end
+local function matchSheath(m,state,force,reapply)
+ if not (m and m.IsVisible and m:IsVisible()) then return end
  if force or state~=m._sheathState then
+   local first=m._sheathState==nil
    m._sheathState=state
-   pcall(m.SetSheathed,m,state==1)
-   -- Restart the standing pose so the new weapon state shows right away.
-   if m.SetAnimation then pcall(m.SetAnimation,m,0) end
+   if first and not force then return end
+   if m.GetObjectType and m:GetObjectType()=="PlayerModel" then
+     -- A PlayerModel copies your weapon state when it loads, so reload it
+     -- from you (a moment later, once the game has switched the weapons).
+     C_Timer.After(.15,function()
+       if not m:IsVisible() then return end
+       pcall(m.SetUnit,m,"player")
+       if reapply then pcall(reapply) end
+     end)
+   elseif m.SetSheathed then
+     pcall(m.SetSheathed,m,state==1)
+     if m.SetAnimation then pcall(m.SetAnimation,m,0) end
+   end
  end
 end
 function GHN:MatchCharacterSheath(force)
  if not GetSheathState then return end
  local ok,state=pcall(GetSheathState)
  if not ok or type(state)~="number" then return end
- matchSheath(self.characterModel,state,force)
+ matchSheath(self.characterModel,state,force,function()
+   GHN:ApplyCharacterCamera();GHN:SetCharacterFacing(GHN.characterFacing or 0)
+ end)
  -- WoW's character-window display: tell its actor too.
  local sc=self.characterModelScene
  if sc and sc:IsVisible() and (force or state~=sc._sheathState) then
@@ -206,7 +219,10 @@ function GHN:MatchCharacterSheath(force)
  end
  -- Gear Hunter's own Character tab has a second model.
  local gh=self.GearEngine
- matchSheath(gh and gh.characterModel,state,force)
+ matchSheath(gh and gh.characterModel,state,force,function()
+   if gh.ApplyCharacterModelView then gh:ApplyCharacterModelView() end
+   if gh.SetCharacterFacing then gh:SetCharacterFacing(gh.characterFacing or 0) end
+ end)
 end
 -- One small timer for both pages (only does work while a model is visible).
 if C_Timer and C_Timer.NewTicker then
