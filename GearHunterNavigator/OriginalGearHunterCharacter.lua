@@ -237,6 +237,10 @@ function GH:GetCharacterScene()
         targetClass=self:GetBackgroundOption("bgCustomTheme",class)
     end
     local requestedID=(mode=="Auto" and specID and not self.previewClass) and specID or nil
+    -- A spec picked with the spec buttons under the class list wins.
+    if self.tab=="Character" and self.previewSpec and SPEC_CLASS[self.previewSpec]==targetClass then
+        requestedID=self.previewSpec
+    end
     if not requestedID or SPEC_CLASS[requestedID]~=targetClass then
         requestedID=CLASS_DEFAULT_SPEC[targetClass]
     end
@@ -249,7 +253,7 @@ function GH:GetCharacterScene()
     return ART_ROOT..file,file,class,specID,race,faction,requestedID
 end
 -- Pixels to lower the character for scenes whose floor sits lower.
-local SCENE_FLOOR_DROP={EVOKER=26,MAGE=32}
+local SCENE_FLOOR_DROP={EVOKER=26,MAGE=32,PALADIN=28}
 function GH:UpdateCharacterBackground()
     local bg=self.characterBackground
     if not bg or not bg.scene then return end
@@ -669,3 +673,15 @@ nativeWatcher:SetScript("OnEvent",function(_,event,loaded)
         end
     end
 end)
+
+-- Spec IDs for a class, in order (for the spec picker).
+function GH:SpecsForClass(class)
+    local list={}
+    for id,c in pairs(SPEC_CLASS) do if c==class then list[#list+1]=id end end
+    table.sort(list)
+    return list
+end
+function GH:SceneSpecShown()
+    local _,_,_,specID,_,_,selectedID=self:GetCharacterScene()
+    return selectedID or specID
+end
