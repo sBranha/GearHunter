@@ -1,0 +1,131 @@
+local _, GHN = ...
+-- Put your spec's main abilities on buttons 1 through 11 (keys 1-9, 0, -)
+-- in the order the top-player rotation uses them, first = most important.
+-- Your old buttons are saved first; /ghbars undo puts them back.
+
+local function say(msg)
+  if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Gear Hunter Buttons:|r " .. msg) end
+end
+
+-- Rotation priority per spec (Icy Veins, patch 12.1.7). Base spell names:
+-- the game swaps in the upgraded version on the button by itself
+-- (Blade Dance -> Death Sweep, Chaos Strike -> Annihilation, and so on).
+GHN.RotationBars = {
+  [577] = { -- Havoc
+    "Metamorphosis", "The Hunt", "Felblade", "Vengeful Retreat", "Reaver's Glaive",
+    "Blade Dance", "Immolation Aura", "Chaos Strike", "Eye Beam", "Essence Break",
+    "Fel Rush", "Throw Glaive",
+  },
+  [581] = { -- Vengeance
+    "Reaver's Glaive", "Fracture", "Soul Cleave", "Sigil of Spite", "Fiery Brand",
+    "Metamorphosis", "Spirit Bomb", "Soul Carver", "Immolation Aura", "Fel Devastation",
+    "Sigil of Flame", "Felblade", "Demon Spikes", "Throw Glaive",
+  },
+}
+
+local function plain(v)
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+-- The 11 action slots under keys 1..- on your main bar (stance/form bars
+-- like Cat Form or Stealth use their own page).
+local function mainSlots()
+  local base = 0
+  local offset = GetBonusBarOffset and plain(GetBonusBarOffset()) or 0
+  if offset and offset > 0 then base = (6 + offset - 1) * 12 end
+  local out = {}
+  for i = 1, 11 do out[i] = base + i end
+  return out
+end
+
+local function knownSpell(name)
+  local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(name)
+  local id = info and plain(info.spellID)
+  if not id then return end
+  local base = C_Spell.GetBaseSpell and plain(C_Spell.GetBaseSpell(id)) or id
+  for _, sid in ipairs({base, id}) do
+    if sid and ((IsPlayerSpell and IsPlayerSpell(sid)) or (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(sid))) then
+      return sid
+    end
+  end
+end
+
+local function pickupSpell(id)
+  if C_Spell and C_Spell.PickupSpell then C_Spell.PickupSpell(id) else PickupSpell(id) end
+end
+
+local function saveBar(specID, slots)
+  local db = GHN.db or GearHunterNavigatorDB
+  if not db then return end
+  db.barBackup = db.barBackup or {}
+  local saved = {}
+  for i, slot in ipairs(slots) do
+    local kind, id, sub = GetActionInfo(slot)
+    saved[i] = {slot = slot, kind = plain(kind), id = plain(id), sub = plain(sub)}
+  end
+  db.barBackup[specID] = saved
+end
+
+local function placeOn(slot, pickup)
+  ClearCursor()
+  pickup()
+  if GetCursorInfo() then PlaceAction(slot) end
+  ClearCursor()
+end
+
+local function clearSlot(slot)
+  if HasAction(slot) then PickupAction(slot); ClearCursor() end
+end
+
+function GHN:SetRotationBar(quiet)
+  if InCombatLockdown and InCombatLockdown() then say("You're in combat. Try again once you're out."); return end
+  local index = GetSpecialization and GetSpecialization()
+  local specID, specName = index and GetSpecializationInfo(index)
+  specID, specName = plain(specID), plain(specName)
+  local list = specID and GHN.RotationBars[specID]
+  if not list then
+    if not quiet then say("No button layout saved for " .. (specName or "this spec") .. " yet.") end
+    return
+  end
+  local spells, seen = {}, {}
+  for _, name in ipairs(list) do
+    local id = knownSpell(name)
+    if id and not seen[id] then seen[id] = true; spells[#spells + 1] = {id = id, name = name} end
+    if #spells == 11 then break end
+  end
+  if #spells == 0 then say("None of the " .. (specName or "") .. " abilities are learned yet."); return end
+  local slots = mainSlots()
+  saveBar(specID, slots)
+  for i, slot in ipairs(slots) do
+    local s = spells[i]
+    if s then placeOn(slot, function() pickupSpell(s.id) end) else clearSlot(slot) end
+  end
+  local names = {}
+  for i, s in ipairs(spells) do names[#names + 1] = i .. " " .. s.name end
+  say("Set buttons for " .. (specName or "your spec") .. ": " .. table.concat(names, ", ") .. ". (/ghbars undo puts your old ones back)")
+end
+
+function GHN:UndoRotationBar()
+  if InCombatLockdown and InCombatLockdown() then say("You're in combat. Try again once you're out."); return end
+  local index = GetSpecialization and GetSpecialization()
+  local specID = index and plain((GetSpecializationInfo(index)))
+  local db = GHN.db or GearHunterNavigatorDB
+  local saved = db and db.barBackup and db.barBackup[specID]
+  if not saved then say("No saved buttons to put back for this spec."); return end
+  for _, a in ipairs(saved) do
+    if a.kind == "spell" and a.id then placeOn(a.slot, function() pickupSpell(a.id) end)
+    elseif a.kind == "macro" and a.id then placeOn(a.slot, function() PickupMacro(a.id) end)
+    elseif a.kind == "item" and a.id then placeOn(a.slot, function()
+      if C_Item and C_Item.PickupItem then C_Item.PickupItem(a.id) else PickupItem(a.id) end end)
+    elseif a.kind == "companion" and a.sub and a.id and PickupCompanion then placeOn(a.slot, function() PickupCompanion(a.sub, a.id) end)
+    elseif not a.kind then clearSlot(a.slot)
+    end
+  end
+  say("Put your old buttons back.")
+end
+
+SLASH_GHBARS1 = "/ghbars"
+SlashCmdList.GHBARS = function(msg)
+  if msg and msg:lower():find("undo") then GHN:UndoRotationBar() else GHN:SetRotationBar() end
+end

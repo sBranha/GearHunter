@@ -58,6 +58,7 @@ Events.lua
 BagUpgrades.lua
 Data/TalentBuilds.lua
 Talents.lua
+RotationBars.lua
 ProgressPages.lua
 Achievements.lua
 UI.lua

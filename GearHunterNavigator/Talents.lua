@@ -4,6 +4,12 @@ local _, GHN = ...
 -- (Raid, Mythic+ or Delves) and set it with one click. The builds live in
 -- Data/TalentBuilds.lua and are refreshed each patch.
 
+local function setButtonsSoon()
+  -- New talents mean new abilities: once they're learned, lay out the
+  -- buttons for this spec's rotation (RotationBars.lua).
+  if GHN.SetRotationBar then C_Timer.After(2, function() pcall(GHN.SetRotationBar, GHN, true) end) end
+end
+
 local function say(msg)
   if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Gear Hunter Talents:|r " .. msg) end
 end
@@ -152,6 +158,7 @@ local function applyLoadout(specID, id, label)
       pcall(C_ClassTalents.UpdateLastSelectedSavedConfigID, specID, id)
     end
     say("Set your talents to the top " .. label .. " build.")
+    setButtonsSoon()
     return true
   end
   say("Couldn't switch to " .. label .. " yet. Open your talents (N) and pick it from the loadout list.")
@@ -198,7 +205,7 @@ function GHN:ApplyTopBuild(specID, build)
     if id then
       local active = C_ClassTalents.GetLastSelectedSavedConfigID and C_ClassTalents.GetLastSelectedSavedConfigID(specID)
       if active ~= id then applyLoadout(specID, id, build[1])
-      else say("Set your talents to the top " .. build[1] .. " build.") end
+      else say("Set your talents to the top " .. build[1] .. " build."); setButtonsSoon() end
     elseif tries < 6 then
       C_Timer.After(0.5, finish)
     else
