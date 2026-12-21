@@ -128,6 +128,33 @@ function GHN:RefreshProfessions()
             lines[#lines + 1] = "   " .. WHITE .. "Concentration: " .. rec.conc .. "/" .. rec.concMax .. "|r"
           end
           lines[#lines + 1] = "   " .. WHITE .. "Patterns known: " .. rec.known .. "/" .. rec.total .. "|r"
+          -- Where to spend knowledge: which specialization unlocks the most
+          -- of the patterns you're missing (read from each pattern's source).
+          local specs, order = {}, {}
+          for _, m in ipairs(rec.missing) do
+            local spec, perk, cost = (m.source or ""):match("Specialization:%s*(.-)%s+%-%s+(.-)%s*%((%d+)%)")
+            if spec then
+              if not specs[spec] then specs[spec] = {count = 0, perks = {}}; order[#order + 1] = spec end
+              local sp = specs[spec]
+              sp.count = sp.count + 1
+              local c = tonumber(cost) or 0
+              if not sp.perks[perk] or sp.perks[perk] > c then sp.perks[perk] = c end
+            end
+          end
+          if #order > 0 then
+            table.sort(order, function(a, b) return specs[a].count > specs[b].count end)
+            lines[#lines + 1] = "   " .. GOLD .. "Best places to spend knowledge:|r"
+            for i, spec in ipairs(order) do
+              if i > 4 then break end
+              local perks = {}
+              for perk, c in pairs(specs[spec].perks) do perks[#perks + 1] = {perk = perk, c = c} end
+              table.sort(perks, function(a, b) return a.c < b.c end)
+              local first = perks[1]
+              lines[#lines + 1] = "      " .. (i == 1 and GREEN or WHITE) .. spec .. "|r" .. GREY .. " unlocks " .. specs[spec].count ..
+                " pattern" .. (specs[spec].count > 1 and "s" or "") ..
+                (first and ("; cheapest: " .. first.perk .. " at " .. first.c .. " points") or "") .. "|r"
+            end
+          end
           if #rec.missing > 0 then
             lines[#lines + 1] = "   " .. GOLD .. "Still to learn:|r"
             for _, m in ipairs(rec.missing) do
