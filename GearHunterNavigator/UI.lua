@@ -185,6 +185,10 @@ end
 -- the way WoW's own character window does it.
 local function matchSheath(m,state,force,reapply)
  if not (m and m.IsVisible and m:IsVisible()) then return end
+ -- While you're on a mount, reloading the model would show you riding it.
+ -- Wait until you're on foot; the state check below then catches up.
+ if IsMounted and IsMounted() then m._wasMounted=true;return end
+ if m._wasMounted then m._wasMounted=false;force=true end
  if force or state~=m._sheathState then
    local first=m._sheathState==nil
    m._sheathState=state
