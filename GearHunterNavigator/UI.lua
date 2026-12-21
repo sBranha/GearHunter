@@ -256,6 +256,14 @@ function GHN:RefreshCharacterStage(force)
    if loaded then
      if m.RefreshUnit then pcall(m.RefreshUnit,m) end
      if m.Dress then pcall(m.Dress,m) end
+     -- Natural idle like WoW's character window: play the plain "Stand"
+     -- animation (0) instead of the combat-ready loop. Set after the model
+     -- has had a moment to load, and once more in case the first is early.
+     if m.SetAnimation and C_Timer and C_Timer.After then
+       local function stand() if m:IsShown() then pcall(m.SetAnimation,m,0) end end
+       C_Timer.After(.3,stand)
+       C_Timer.After(1.2,stand)
+     end
    else
      self:Log("MODEL","Unable to display player model; equipped slot icons are still available.")
    end
