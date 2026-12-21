@@ -190,3 +190,42 @@ SLASH_GHBARS1 = "/ghbars"
 SlashCmdList.GHBARS = function(msg)
   if msg and msg:lower():find("undo") then GHN:UndoRotationBar() else GHN:SetRotationBar() end
 end
+
+-- Buttons on WoW's talent window (press N): "Set My Buttons" and "Top Build",
+-- so you don't have to type /ghbars or /ghtalents. Right-click "Set My
+-- Buttons" to put your old buttons back.
+local function addTalentWindowButtons()
+  local frame = PlayerSpellsFrame
+  if not frame or frame.GHButtons then return end
+  frame.GHButtons = true
+  local function make(text, width, x, onClick, tip)
+    local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    b:SetSize(width, 24)
+    b:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", x, 2)
+    b:SetText(text)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", onClick)
+    b:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:ClearLines()
+      GameTooltip:AddLine(text, 1, 0.82, 0.2)
+      GameTooltip:AddLine(tip, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+  end
+  make("Set My Buttons", 130, 60, function(_, button)
+    if button == "RightButton" then GHN:UndoRotationBar() else GHN:SetRotationBar() end
+  end, "1 attack (picks a target), 2 Single-Button Assistant, 3 through = your rotation.\nRight-click to put your old buttons back.")
+  make("Top Talent Build", 140, 194, function()
+    if GHN.ShowTalentPrompt then GHN:ShowTalentPrompt(true) end
+  end, "Pick the top Raid, Mythic+ or Delves build for this spec.")
+end
+
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("ADDON_LOADED")
+loader:RegisterEvent("PLAYER_LOGIN")
+loader:SetScript("OnEvent", function(_, event, name)
+  if event == "PLAYER_LOGIN" or name == "Blizzard_PlayerSpells" then pcall(addTalentWindowButtons) end
+end)
