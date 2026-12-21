@@ -204,11 +204,13 @@ function GHN:RefreshCharacterStage(force)
  -- Falls back to the DressUpModel below if this client can't build it.
  if self.characterModelScene and (force or self.characterModelNeedsRefresh) then
    local sc=self.characterModelScene
-   local ok=pcall(function()
-     sc:TransitionToModelSceneID(595,CAMERA_TRANSITION_TYPE_IMMEDIATE,CAMERA_MODIFICATION_TYPE_DISCARD,true)
-     local actor=sc:GetPlayerActor()
-     assert(actor and actor:SetModelByUnit("player",false,true))
+   local ok,err=pcall(function()
+     sc:TransitionToModelSceneID(595,CAMERA_TRANSITION_TYPE_IMMEDIATE or 1,CAMERA_MODIFICATION_TYPE_DISCARD or 1,true)
+     local actor=sc.GetPlayerActor and sc:GetPlayerActor()
+     if not actor then error("scene 595 has no player actor") end
+     actor:SetModelByUnit("player",false,true)
    end)
+   self.characterSceneStatus=ok and "WoW character-sheet scene" or ("fallback model ("..tostring(err)..")")
    if ok then
      self.characterModelNeedsRefresh=false
      sc:Show()
@@ -216,6 +218,7 @@ function GHN:RefreshCharacterStage(force)
      if self.RefreshCharacterEquipment then self:RefreshCharacterEquipment() end
      return
    end
+   if self.Log then self:Log("MODEL","Character scene unavailable: "..tostring(err)) end
    sc:Hide()
    self.characterModelScene=nil
    if self.characterModel then self.characterModel:Show() end
@@ -1724,6 +1727,7 @@ local function BuildNavigatorUI(self)
     -- scene 595). It rotates by dragging on its own.
     do
       local okScene,sc=pcall(CreateFrame,"ModelScene",nil,self.characterStage,"PanningModelSceneMixinTemplate")
+      if not okScene then GHN.characterSceneStatus="fallback model (no PanningModelSceneMixinTemplate: "..tostring(sc)..")" end
       if okScene and sc and sc.TransitionToModelSceneID then
         sc:SetPoint("TOPLEFT",self.characterStage,"TOPLEFT",40,-20)
         sc:SetPoint("BOTTOMRIGHT",self.characterStage,"BOTTOMRIGHT",-40,60)
@@ -2171,4 +2175,9 @@ function GHN:OpenNativeMap()
     end
   end
   -- If WoW doesn't expose WorldMapFrame, /ghnav reopens Navigator.
+end
+
+SLASH_GHMODEL1="/ghmodel"
+SlashCmdList.GHMODEL=function()
+  if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Character page uses: "..tostring(GHN.characterSceneStatus or "old model (scene not tried yet)")) end
 end
