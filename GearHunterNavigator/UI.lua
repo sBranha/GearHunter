@@ -162,18 +162,12 @@ function GHN:ApplyCharacterCamera()
  zoom=math.max(.70,math.min(1.70,zoom))
  if self.db then self.db.characterCamScale=zoom end
  self:PlaceCharacterAtPodium()
- -- World position z=0 is the model's floor/root; it no longer follows zoom.
+ -- Same camera recipe as Gear Hunter's Character tab (which animates
+ -- smoothly): fixed position, no mesh scaling; size comes from camera
+ -- distance only. Scaling the mesh with SetModelScale made it jerky.
  if m.SetPosition then pcall(m.SetPosition,m,0,0,0) end
  if m.SetPortraitZoom then pcall(m.SetPortraitZoom,m,0) end
- -- Scale mesh about its origin (feet) on clients with SetModelScale; otherwise
- -- change camera distance while keeping the same grounded viewport anchor.
- local meshScaled=false
- if m.SetModelScale then meshScaled=pcall(m.SetModelScale,m,1/zoom) end
- if meshScaled then
-   if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale,m,1) end
- elseif m.SetCamDistanceScale then
-   pcall(m.SetCamDistanceScale,m,zoom)
- end
+ if m.SetCamDistanceScale then pcall(m.SetCamDistanceScale,m,1.28*zoom) end
  if m.RefreshCamera then pcall(m.RefreshCamera,m) end
  if self.characterViewSettings then
    self.characterViewSettings:SetText(string.format("Size: %.0f%%   Feet anchored to podium   Alignment: %+d px",100/zoom,math.floor((self.db.characterGroundAdjustment or 0)+.5)))
@@ -278,15 +272,12 @@ function GHN:RefreshCharacterStage(force)
    -- A DressUpModel can render the unit's worn equipment. Plain PlayerModel
    -- remains a compatibility fallback for clients without DressUpModel.
    -- All calls are guarded because availability differs between WoW builds.
-   if m.SetAutoDress then pcall(m.SetAutoDress,m,true) end
    local loaded=false
    if m.SetUnit then
      local ok,result=pcall(m.SetUnit,m,"player")
      loaded=ok and result~=false
    end
    if loaded then
-     if m.RefreshUnit then pcall(m.RefreshUnit,m) end
-     if m.Dress then pcall(m.Dress,m) end
    else
      self:Log("MODEL","Unable to display player model; equipped slot icons are still available.")
    end
