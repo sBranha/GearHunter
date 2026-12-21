@@ -287,18 +287,6 @@ function GHN:RefreshCharacterStage(force)
    if loaded then
      if m.RefreshUnit then pcall(m.RefreshUnit,m) end
      if m.Dress then pcall(m.Dress,m) end
-     -- Natural idle like WoW's character window: play the plain "Stand"
-     -- animation (0) instead of the combat-ready loop. Set after the model
-     -- has had a moment to load, and once more in case the first is early.
-     if m.SetAnimation and C_Timer and C_Timer.After then
-       local function stand()
-         if not m:IsShown() then return end
-         pcall(m.SetAnimation,m,0)
-         GHN:MatchCharacterSheath(true)
-       end
-       C_Timer.After(.3,stand)
-       C_Timer.After(1.2,stand)
-     end
    else
      self:Log("MODEL","Unable to display player model; equipped slot icons are still available.")
    end
@@ -1755,8 +1743,10 @@ local function BuildNavigatorUI(self)
     self.characterScene=Image(self.characterStage,BASE.."shield.tga",5,-5,601,592)
     self.characterScene:SetTexCoord(0,1,0,1)
     self.characterModelNeedsRefresh=true
-    local ok,model=pcall(CreateFrame,"DressUpModel",nil,self.characterStage)
-    if not ok or not model then ok,model=pcall(CreateFrame,"PlayerModel",nil,self.characterStage) end
+    -- Same kind of model as Gear Hunter's Character tab, which animates
+    -- smoothly. (DressUpModel looped a jerky combat-ready pose.)
+    local ok,model=pcall(CreateFrame,"PlayerModel",nil,self.characterStage)
+    if not ok or not model then ok,model=pcall(CreateFrame,"DressUpModel",nil,self.characterStage) end
     if ok and model then
       -- Fixed scene podium; PlaceCharacterAtPodium anchors model's bottom
       -- independently of size. The separate paper-doll remains untouched.
@@ -1793,8 +1783,8 @@ local function BuildNavigatorUI(self)
     do
       -- On by default (tested live: it draws when given a fixed size).
       -- /ghmodel scene switches back to the old model.
-      local okScene,sc=false,"switched off with /ghmodel scene"
-      if not (self.db and self.db.oldCharacterModel) then
+      local okScene,sc=false,"off (type /ghmodel scene to try it)"
+      if self.db and self.db.useCharacterScene then
         okScene,sc=pcall(CreateFrame,"ModelScene",nil,self.characterStage,"PanningModelSceneMixinTemplate")
       end
       if not okScene then GHN.characterSceneStatus="fallback model (no PanningModelSceneMixinTemplate: "..tostring(sc)..")" end
@@ -2251,8 +2241,8 @@ end
 SLASH_GHMODEL1="/ghmodel"
 SlashCmdList.GHMODEL=function(msg)
   if type(msg)=="string" and msg:lower():find("scene") and GHN.db then
-    GHN.db.oldCharacterModel=not GHN.db.oldCharacterModel
-    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Character page will use "..(GHN.db.oldCharacterModel and "the old model" or "WoW's character-window display")..". Type /reload.") end
+    GHN.db.useCharacterScene=not GHN.db.useCharacterScene
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Character page will use "..(GHN.db.useCharacterScene and "WoW's character-window display" or "the standard model")..". Type /reload.") end
     return
   end
   if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Character page uses: "..tostring(GHN.characterSceneStatus or "old model (scene not tried yet)")) end
