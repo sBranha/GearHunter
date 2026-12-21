@@ -196,11 +196,19 @@ local function matchSheath(m,state,force,reapply)
    if m.GetObjectType and m:GetObjectType()=="PlayerModel" then
      -- A PlayerModel copies your weapon state when it loads, so reload it
      -- from you (a moment later, once the game has switched the weapons).
-     C_Timer.After(.15,function()
-       if not m:IsVisible() then return end
+     -- Reload twice: once quickly, and once after the draw/sheathe animation
+     -- has finished (the first read is sometimes too early). Only the latest
+     -- key press counts.
+     m._sheathToken=(m._sheathToken or 0)+1
+     local token=m._sheathToken
+     local function reload()
+       if token~=m._sheathToken or not m:IsVisible() then return end
+       if IsMounted and IsMounted() then return end
        pcall(m.SetUnit,m,"player")
        if reapply then pcall(reapply) end
-     end)
+     end
+     C_Timer.After(.2,reload)
+     C_Timer.After(.9,reload)
    elseif m.SetSheathed then
      pcall(m.SetSheathed,m,state==1)
      if m.SetAnimation then pcall(m.SetAnimation,m,0) end
@@ -230,7 +238,7 @@ function GHN:MatchCharacterSheath(force)
 end
 -- One small timer for both pages (only does work while a model is visible).
 if C_Timer and C_Timer.NewTicker then
- C_Timer.NewTicker(.25,function() GHN:MatchCharacterSheath(false) end)
+ C_Timer.NewTicker(.1,function() GHN:MatchCharacterSheath(false) end)
 end
 function GHN:RefreshCharacterStage(force)
  if not self.characterScene or not self.db then return end
