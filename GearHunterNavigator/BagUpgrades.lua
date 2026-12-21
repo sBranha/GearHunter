@@ -104,10 +104,23 @@ function GHN:FindBagUpgrades()
   local out = {}
   local class = UnitClass and select(2, UnitClass("player"))
   if not class or not (C_Container and C_Container.GetContainerNumSlots) then return out end
-  local equipped = {}
+  local equipped, unknown = {}, false
   for slot in pairs(SLOT_NAME) do
     local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
-    equipped[slot] = link and ilvl(link) or 0
+    local lvl = link and ilvl(link)
+    -- Right after logging in the game may not have your worn gear loaded yet:
+    -- a worn item with no level (or a tiny one) would make everything in your
+    -- bags look like a huge upgrade. Don't guess; try again in a moment.
+    if link and (not lvl or lvl <= 1) then unknown = true end
+    if GetInventoryItemID and not link and GetInventoryItemID("player", slot) then unknown = true end
+    equipped[slot] = lvl or 0
+  end
+  if unknown then
+    if not self._bagRetry then
+      self._bagRetry = true
+      C_Timer.After(3, function() self._bagRetry = nil; pcall(GHN.CheckBagUpgrades, GHN) end)
+    end
+    return out
   end
   local offhandIsWeapon = false
   do
