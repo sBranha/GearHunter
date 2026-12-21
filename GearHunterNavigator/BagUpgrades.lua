@@ -135,6 +135,37 @@ function GHN:FindBagUpgrades()
       end
     end
   end
+  -- Two of the same kind (rings, trinkets, one-handers): the best goes to
+  -- your weaker slot and the next best to the other slot, so two
+  -- Spirit-Reavers read "Off Hand" and "Main Hand", not both "Off Hand".
+  local groups, rest = {}, {}
+  for _, u in ipairs(out) do
+    local loc = select(4, call((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, u.link))
+    local slots = SLOTS[plain(loc) or ""]
+    if slots and #slots == 2 and not (loc == "INVTYPE_WEAPON" and not offhandIsWeapon) then
+      local key = slots[1] .. "-" .. slots[2]
+      groups[key] = groups[key] or {slots = slots, items = {}}
+      table.insert(groups[key].items, u)
+    else
+      rest[#rest + 1] = u
+    end
+  end
+  for _, g in pairs(groups) do
+    table.sort(g.items, function(a, b) return a.level > b.level end)
+    local order = {g.slots[1], g.slots[2]}
+    table.sort(order, function(a, b) return equipped[a] < equipped[b] end)
+    for i, u in ipairs(g.items) do
+      local s = order[i]
+      if s and u.level > equipped[s] then
+        u.slot, u.gain = s, u.level - equipped[s]
+        rest[#rest + 1] = u
+      elseif not s then
+        -- More than two candidates: only worth it if it beats the weaker slot.
+        if u.level > equipped[order[1]] and u.level > g.items[2].level then rest[#rest + 1] = u end
+      end
+    end
+  end
+  out = rest
   table.sort(out, function(a, b) return a.gain > b.gain end)
   return out
 end
