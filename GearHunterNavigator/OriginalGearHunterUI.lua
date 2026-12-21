@@ -596,13 +596,20 @@ function GH:RefreshSpecButtons()
     local shown=self.SceneSpecShown and self:SceneSpecShown()
     local onCharacter=self.tab=="Character"
     if self.specBar then self.specBar:SetShown(onCharacter and #specs>0) end
+    -- Fill the bar: wider buttons when the class has fewer specs.
+    local n=math.max(#specs,1)
+    local w=math.floor((250-40-6-(n-1)*4)/n)
     for i,b in ipairs(self.specButtons) do
+        b:SetWidth(w)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT",self.specBar,"LEFT",40+(i-1)*(w+4),0)
         local id=specs[i]
         if id and onCharacter then
             local _,name,_,icon
             if GetSpecializationInfoByID then _,name,_,icon=GetSpecializationInfoByID(id) end
             b.specID=id;b.specName=name or ("Spec "..id)
             b.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+            b.label:SetText(b.specName)
             local chosen=(id==shown)
             backdrop(b,chosen and {0.15,0.115,0.032,0.98} or T.dark,chosen and T.gold or T.border)
             b:Show()
@@ -618,8 +625,14 @@ function GH:RefreshClassStage(playerClass,playerSpec,level)
         local isChosen=b.classKey==selectedClass
         backdrop(b,isChosen and {0.15,0.115,0.032,0.98} or T.dark,
             isChosen and T.gold or T.border)
-        b.subtitle:SetText(b.classKey==playerClass and ("Lv "..level.."  "..playerSpec) or
-            (b.specLabel.."  •  PREVIEW"))
+        -- The class you're looking at shows the spec picked in the Spec bar.
+        local picked=nil
+        if isChosen and self.previewSpec and GetSpecializationInfoByID then
+            local _,pname=GetSpecializationInfoByID(self.previewSpec)
+            picked=pname
+        end
+        b.subtitle:SetText(b.classKey==playerClass and ("Lv "..level.."  "..(picked or playerSpec)) or
+            ((picked or b.specLabel).."  •  PREVIEW"))
     end
     for _,b in ipairs(self.showcaseCards or {}) do
         if b.frame then
@@ -904,16 +917,21 @@ function GH:CreateUI()
     self.specButtons={}
     for i=1,4 do
         local b=CreateFrame("Button",nil,specBar,"BackdropTemplate")
-        b:SetSize(46,33)
-        b:SetPoint("LEFT",specBar,"LEFT",44+(i-1)*50,0)
+        b:SetSize(46,37)
+        b:SetPoint("LEFT",specBar,"LEFT",40+(i-1)*50,0)
         backdrop(b,T.dark,T.border)
         b.icon=b:CreateTexture(nil,"ARTWORK")
-        b.icon:SetPoint("CENTER");b.icon:SetSize(27,27)
+        b.icon:SetPoint("TOP",b,"TOP",0,-2);b.icon:SetSize(20,20)
+        b.label=b:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        b.label:SetPoint("BOTTOM",b,"BOTTOM",0,2)
+        b.label:SetPoint("LEFT",b,"LEFT",2,0);b.label:SetPoint("RIGHT",b,"RIGHT",-2,0)
+        b.label:SetJustifyH("CENTER");b.label:SetWordWrap(false)
+        b.label:SetFont(b.label:GetFont(),9,"")
         b:SetScript("OnClick",function(self)
             if not self.specID then return end
             GH.previewSpec=self.specID
             if GH.UpdateCharacterBackground then GH:UpdateCharacterBackground() end
-            if GH.RefreshSpecButtons then GH:RefreshSpecButtons() end
+            if GH.Refresh then GH:Refresh() else GH:RefreshSpecButtons() end
         end)
         b:SetScript("OnEnter",function(self)
             if not self.specName then return end
