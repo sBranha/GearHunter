@@ -161,9 +161,43 @@ local function commitPending()
   end
 end
 
+-- Points the build leaves over (like the apex talent at the bottom of the
+-- spec tree, which keeps unlocking ranks): spend them, topping up talents
+-- you already have first, then anything else that's open.
+local function spendLeftover()
+  local configID = C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+  if not configID or unspentPoints() <= 0 then return end
+  local info = C_Traits.GetConfigInfo(configID)
+  if not info or not info.treeIDs then return end
+  local spent = false
+  for pass = 1, 2 do
+    for _, treeID in ipairs(info.treeIDs) do
+      for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+        local node = C_Traits.GetNodeInfo(configID, nodeID)
+        local isChoice = node and node.type == (Enum.TraitNodeType and Enum.TraitNodeType.Selection)
+        if node and node.ID ~= 0 and node.isVisible ~= false and not isChoice
+          and (node.ranksPurchased or 0) < (node.maxRanks or 0)
+          and (pass == 2 or (node.ranksPurchased or 0) > 0) then
+          for _ = 1, (node.maxRanks or 0) - (node.ranksPurchased or 0) do
+            local ok, done = pcall(C_Traits.PurchaseRank, configID, nodeID)
+            if ok and done then spent = true else break end
+          end
+        end
+      end
+    end
+  end
+  return spent
+end
+GHN.SpendLeftoverTalents = spendLeftover
+
+local function finishLoadout()
+  pcall(spendLeftover)
+  commitPending()
+end
+
 local function applyLoadout(specID, id, label)
   C_Timer.After(1.5, commitPending)
-  C_Timer.After(4, commitPending)
+  C_Timer.After(4, finishLoadout)
   local ok, result = pcall(C_ClassTalents.LoadConfig, id, true)
   if ok and result ~= 0 and result ~= false then
     if C_ClassTalents.UpdateLastSelectedSavedConfigID then
