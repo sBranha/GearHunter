@@ -215,6 +215,21 @@ function GHN:ApplyTopBuild(specID, build)
     say("You're in combat. Try again once you're out.")
     return
   end
+  if build.starter then
+    local ok = pcall(C_ClassTalents.SetStarterBuildActive, true)
+    if ok then
+      say("Set your talents to Blizzard's recommended build.")
+      C_Timer.After(1.5, function() pcall(GHN.SpendLeftoverTalents) end)
+      C_Timer.After(2, function()
+        local a = C_ClassTalents.GetActiveConfigID()
+        if a and C_Traits.ConfigHasStagedChanges and C_Traits.ConfigHasStagedChanges(a) then pcall(C_ClassTalents.CommitConfig, a) end
+        if GHN.SetRotationBar then pcall(GHN.SetRotationBar, GHN, true) end
+      end)
+    else
+      say("Couldn't switch to Blizzard's recommended build. Open talents (N) and pick Starter Build from the loadout list.")
+    end
+    return
+  end
   local name = loadName(build)
   -- Already imported before? Just switch to it.
   local existing = findLoadout(specID, name)
@@ -290,9 +305,15 @@ function GHN:ShowTalentPrompt(force)
   local specID, specName, icon = currentSpec()
   if not specID then return end
   local data = GHN.TalentBuilds and GHN.TalentBuilds[specID]
+  -- Specs with no saved top build get WoW's own recommended build instead.
+  local hasStarter = C_ClassTalents and C_ClassTalents.GetHasStarterBuild and C_ClassTalents.GetHasStarterBuild()
   if not data then
-    if force then say("No top build saved for " .. (specName or "this spec") .. " yet.") end
-    return
+    if hasStarter then
+      data = {{"Blizzard's recommended build", nil, starter = true}}
+    else
+      if force then say("No top build saved for " .. (specName or "this spec") .. " yet.") end
+      return
+    end
   end
   if not box then makeBox() end
   box.icon:SetTexture(icon or 134400)
@@ -326,7 +347,8 @@ local function check()
   local specID = currentSpec()
   if not specID or asked[specID] then return end
   if InCombatLockdown and InCombatLockdown() then return end
-  if not (GHN.TalentBuilds and GHN.TalentBuilds[specID]) then return end
+  local hasStarter = C_ClassTalents and C_ClassTalents.GetHasStarterBuild and C_ClassTalents.GetHasStarterBuild()
+  if not (GHN.TalentBuilds and GHN.TalentBuilds[specID]) and not hasStarter then return end
   if GHN:SpecNeedsTalents(specID) then
     asked[specID] = true
     GHN:ShowTalentPrompt()
