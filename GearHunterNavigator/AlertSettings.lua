@@ -8,6 +8,7 @@ local OPTIONS = {
   {key = "rareAlerts", label = "Rare alerts", tip = "Tell me when a rare is up nearby.", default = true},
   {key = "treasureAlerts", label = "Treasure alerts", tip = "Tell me when a treasure is nearby.", default = true},
   {key = "rareAutoPin", label = "Put a map pin on rares automatically", tip = "Drops a map pin and arrow on a rare when it's spotted, and removes it when the rare dies.", default = true},
+  {key = "bagUpgrades", label = "Tell me when my bags have a gear upgrade", tip = "Alerts when an item in your bags has a higher item level than what you wear in that slot. /ghbag lists them.", default = true},
   {head = "How alerts show up"},
   {key = "alertSound", label = "Play a sound", tip = "The warning sound when a rare or treasure is spotted.", default = true},
   {key = "alertBanner", label = "Big text in the middle of the screen", tip = "The raid-warning style message.", default = true},
@@ -98,7 +99,7 @@ end
 local function showStandalone()
   if not panel.standalone then
     local f = CreateFrame("Frame", "GearHunterNavigatorSettings", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(620, 470)
+    f:SetSize(620, 500)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)

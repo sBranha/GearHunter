@@ -55,6 +55,7 @@ AlertSettings.lua
 Data/Holidays.lua
 Data/QuestStarts.lua
 Events.lua
+BagUpgrades.lua
 ProgressPages.lua
 Achievements.lua
 UI.lua
