@@ -69,6 +69,28 @@ local function canUse(link, class)
   else
     return nil
   end
+  -- Your current spec: the main stat must match (Strength, Agility or
+  -- Intellect); shields only for specs that use them.
+  local spec = GetSpecialization and GetSpecialization()
+  if spec and GetSpecializationInfo then
+    local _, _, _, _, role, primary = GetSpecializationInfo(spec)
+    primary, role = plain(primary), plain(role)
+    if equipLoc == "INVTYPE_SHIELD" and primary ~= 4 and role ~= "TANK" then return nil end
+    local stats = (C_Item and C_Item.GetItemStats and call(C_Item.GetItemStats, link)) or (GetItemStats and call(GetItemStats, link))
+    if type(stats) == "table" and primary then
+      local has = {
+        [1] = stats.ITEM_MOD_STRENGTH_SHORT, [2] = stats.ITEM_MOD_AGILITY_SHORT, [4] = stats.ITEM_MOD_INTELLECT_SHORT,
+      }
+      local anyPrimary = has[1] or has[2] or has[4] or stats.ITEM_MOD_AGILITY_STRENGTH_INTELLECT_SHORT
+        or stats.ITEM_MOD_STRENGTH_AGILITY_SHORT or stats.ITEM_MOD_AGILITY_INTELLECT_SHORT or stats.ITEM_MOD_STRENGTH_INTELLECT_SHORT
+      local fits = has[primary] or stats.ITEM_MOD_AGILITY_STRENGTH_INTELLECT_SHORT
+        or (primary == 1 and (stats.ITEM_MOD_STRENGTH_AGILITY_SHORT or stats.ITEM_MOD_STRENGTH_INTELLECT_SHORT))
+        or (primary == 2 and (stats.ITEM_MOD_STRENGTH_AGILITY_SHORT or stats.ITEM_MOD_AGILITY_INTELLECT_SHORT))
+        or (primary == 4 and (stats.ITEM_MOD_AGILITY_INTELLECT_SHORT or stats.ITEM_MOD_STRENGTH_INTELLECT_SHORT))
+      -- Items with no main stat (many rings, necks, trinkets) still count.
+      if anyPrimary and not fits then return nil end
+    end
+  end
   -- Level requirement.
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local minLevel = select(5, call(getInfo, link))
@@ -138,6 +160,7 @@ local function announce(list)
       if opt("alertSound") and PlaySound and SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST then
         pcall(PlaySound, SOUNDKIT.UI_EPICLOOT_TOAST)
       end
+      if GHN.ShowEquipPrompt then GHN:ShowEquipPrompt(u) end
     end
   end
 end
@@ -145,6 +168,79 @@ end
 function GHN:CheckBagUpgrades()
   if not opt("bagUpgrades") then return end
   announce(self:FindBagUpgrades())
+end
+
+-- ------------------------------------------------------ one-click equip --
+local prompt
+local function equipUpgrade(u)
+  if not u then return end
+  if InCombatLockdown and InCombatLockdown() then say("Can't change gear in combat. Try again after the fight.") return end
+  local equip = (C_Item and C_Item.EquipItemByName) or EquipItemByName
+  if not equip then say("This client can't equip from an addon.") return end
+  local ok = pcall(equip, u.link, u.slot)
+  if ok then say("Equipped " .. u.link .. ".") end
+end
+function GHN:ShowEquipPrompt(u)
+  if not opt("bagUpgrades") then return end
+  if not prompt then
+    prompt = CreateFrame("Frame", "GearHunterNavigatorEquipPrompt", UIParent, "BackdropTemplate")
+    prompt:SetSize(330, 74)
+    prompt:SetPoint("TOP", UIParent, "TOP", 0, -150)
+    prompt:SetFrameStrata("DIALOG")
+    prompt:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
+    prompt:SetBackdropColor(0.02, 0.05, 0.09, 0.95)
+    prompt:SetBackdropBorderColor(0.3, 1, 0.45, 1)
+    prompt:EnableMouse(true); prompt:SetMovable(true); prompt:RegisterForDrag("LeftButton")
+    prompt:SetScript("OnDragStart", prompt.StartMoving)
+    prompt:SetScript("OnDragStop", prompt.StopMovingOrSizing)
+    prompt.icon = prompt:CreateTexture(nil, "ARTWORK")
+    prompt.icon:SetSize(40, 40); prompt.icon:SetPoint("LEFT", 10, 0)
+    prompt.title = prompt:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    prompt.title:SetPoint("TOPLEFT", prompt.icon, "TOPRIGHT", 8, 2); prompt.title:SetText("Upgrade in your bags")
+    prompt.title:SetTextColor(0.4, 1, 0.5)
+    prompt.item = prompt:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    prompt.item:SetPoint("TOPLEFT", prompt.title, "BOTTOMLEFT", 0, -3); prompt.item:SetWidth(170); prompt.item:SetJustifyH("LEFT")
+    prompt.item:SetWordWrap(false)
+    prompt.gain = prompt:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    prompt.gain:SetPoint("TOPLEFT", prompt.item, "BOTTOMLEFT", 0, -3)
+    prompt.equip = CreateFrame("Button", nil, prompt, "UIPanelButtonTemplate")
+    prompt.equip:SetSize(70, 24); prompt.equip:SetPoint("RIGHT", -28, 0); prompt.equip:SetText("EQUIP")
+    prompt.close = CreateFrame("Button", nil, prompt, "UIPanelCloseButton")
+    prompt.close:SetPoint("TOPRIGHT", 2, 2)
+    prompt.close:SetScript("OnClick", function() prompt.queue = {}; prompt:Hide() end)
+    prompt.equip:SetScript("OnClick", function()
+      equipUpgrade(prompt.current)
+      table.remove(prompt.queue, 1)
+      C_Timer.After(0.6, function() GHN:NextEquipPrompt() end)
+    end)
+    prompt:SetScript("OnEnter", function(self)
+      if self.current and GameTooltip then
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); pcall(GameTooltip.SetHyperlink, GameTooltip, self.current.link); GameTooltip:Show()
+      end
+    end)
+    prompt:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    prompt.queue = {}
+    prompt:Hide()
+  end
+  for _, q in ipairs(prompt.queue) do if q.link == u.link then return end end
+  table.insert(prompt.queue, u)
+  if not prompt:IsShown() then self:NextEquipPrompt() end
+end
+function GHN:NextEquipPrompt()
+  if not prompt then return end
+  -- Drop anything no longer an upgrade (equipped, sold, or beaten).
+  local still = {}
+  for _, u in ipairs(self:FindBagUpgrades()) do still[u.link] = u end
+  while prompt.queue[1] and not still[prompt.queue[1].link] do table.remove(prompt.queue, 1) end
+  local u = prompt.queue[1] and still[prompt.queue[1].link]
+  if not u then prompt:Hide() return end
+  prompt.current = u
+  local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local _, _, _, _, icon = call(getInstant, u.link)
+  prompt.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+  prompt.item:SetText(u.link)
+  prompt.gain:SetText("+" .. u.gain .. " item levels  |  " .. (SLOT_NAME[u.slot] or ""))
+  prompt:Show()
 end
 
 SLASH_GHBAG1 = "/ghbag"
@@ -162,8 +258,15 @@ f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
 f:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+f:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
 local pending = false
-f:SetScript("OnEvent", function(_, event)
+f:SetScript("OnEvent", function(_, event, unit)
+  if event == "PLAYER_SPECIALIZATION_CHANGED" then
+    if unit and unit ~= "player" then return end
+    -- New spec, new rules: re-judge everything in your bags for it.
+    wipe(alerted)
+    if prompt then prompt.queue = {}; prompt:Hide() end
+  end
   if pending then return end
   pending = true
   -- Let the game finish moving items (and item data load) before checking.
