@@ -1,3 +1,13 @@
+# Gear Hunter Navigator v0.6.0
+
+- Top talent builds: switch to a spec with talent points left and a box offers the top Raid, Mythic+ or Delves build (Icy Veins, patch 12.1.7). One click sets it, spends any leftover points (like the apex talent) and applies it. Specs without a saved build use Blizzard's recommended build. /ghtalents, or the Top Talent Build button on the talent window (N).
+- Rotation buttons: one click lays out your bar for your spec. 1 is an attack that picks a target for you, 2 is the Single-Button Assistant, 3 through = is the spec's rotation in priority order. Every spec. Your old buttons are saved; right-click Set My Buttons (or /ghbars undo) to put them back.
+- One-click spec swap: change spec and Gear Hunter sets it up: talents if none are set, buttons the first time, and soulbound bag upgrades for that spec. /ghswap, /ghswap off.
+- Bag upgrade alerts: tells you when your bags hold an upgrade for your current spec (even if you've never worn that slot), with a blinking glow on the item and a one-click EQUIP button. /ghbag lists them. No more false alerts right after logging in.
+- This Week window: Great Vault progress, coffer keys and shards, and the Bountiful delves up now. Click a delve to pin it on the map. /ghweek or the This Week button on the talent window.
+- Professions helper: skill, knowledge points to spend, concentration, patterns still to learn and where they come from, and which specialization unlocks the most of them. /ghprof or the Professions button on the talent window.
+- Character page: Navigator's Character button opens the Gear Hunter character tab. Smooth model like WoW's own window, Z (draw or sheathe weapons) matches on the model, and mounts or drakes you turn into no longer show. Spec picker next to Scan Journal to show any spec's background. Floating feet fixed on the Evoker, Mage and Paladin scenes.
+
 # Gear Hunter Navigator v0.5.9
 
 - Quest starts: search the Quests page for any quest, even one you haven't picked up ("NOT STARTED" rows), and I'M STUCK pins where it starts. /ghquest <name> does the same from chat. About 26,000 quests from every expansion. If WoW has no spot for a quest in your log, the quest giver is pinned instead.

@@ -1,6 +1,6 @@
 local ADDON, GHN = ...
 _G.GearHunterNavigator = GHN
-GHN.version = "0.5.9"
+GHN.version = "0.6.0"
 GHN.EVENT_LIMIT = 40
 local defaults = { steps = {}, notes = {}, diagnostic = {}, mountID = nil, tab = "Dashboard" }
 
