@@ -476,6 +476,11 @@ function GHN:NextGuideStep()
 end
 function GHN:Select(tab)
   if not self.db then return end
+  -- One Character screen: Navigator's Character button opens Gear Hunter's
+  -- Character tab (smooth model, class scenes and upgrade sources).
+  if tab=="Character" and self.GearEngine and self.GearEngine.frame and self.OpenFullGearHunter then
+    return self:OpenFullGearHunter("Character")
+  end
   if not self.pages[tab]then tab="Mounts" end
   -- 0.5.6: if the Gear Hunter page failed to build, show Diagnostics (with the
   -- logged error) instead of an empty page.
