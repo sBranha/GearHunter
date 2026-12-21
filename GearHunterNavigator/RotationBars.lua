@@ -101,7 +101,19 @@ function GHN:SetRotationBar(quiet)
   -- 1 = Auto Attack, 2 = WoW's one-button rotation helper (Single-Button
   -- Assistant), 3 through = = the rotation in priority order. Don't want
   -- the helper? Drag it off; /ghbars puts it back only when you run it.
-  placeOn(slots[1], function() pickupSpell(6603) end)
+  -- Button 1 is an attack that picks a target for you: if you have no enemy
+  -- targeted (or it's dead), it grabs the nearest one, then starts attacking.
+  local macro = GetMacroIndexByName and GetMacroIndexByName("GH Attack") or 0
+  local body = "#showtooltip Auto Attack\n/targetenemy [noharm][dead]\n/startattack"
+  if macro == 0 and CreateMacro then
+    local ok, idx = pcall(CreateMacro, "GH Attack", "INV_MISC_QUESTIONMARK", body, true)
+    if not ok or not idx then ok, idx = pcall(CreateMacro, "GH Attack", "INV_MISC_QUESTIONMARK", body, false) end
+    macro = (ok and idx) or 0
+  elseif macro > 0 and EditMacro then
+    pcall(EditMacro, macro, "GH Attack", "INV_MISC_QUESTIONMARK", body)
+  end
+  if macro and macro > 0 then placeOn(slots[1], function() PickupMacro(macro) end)
+  else placeOn(slots[1], function() pickupSpell(6603) end) end
   local assist = 1229376
   local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo("Single-Button Assistant")
   if info and plain(info.spellID) then assist = plain(info.spellID) end
@@ -113,7 +125,7 @@ function GHN:SetRotationBar(quiet)
   local names = {}
   local keys = {"3", "4", "5", "6", "7", "8", "9", "0", "-", "="}
   for i, s in ipairs(spells) do names[#names + 1] = keys[i] .. " " .. s.name end
-  say("Set buttons for " .. (specName or "your spec") .. ": 1 Auto Attack, 2 Single-Button Assistant, " .. table.concat(names, ", ") .. ". (/ghbars undo puts your old ones back)")
+  say("Set buttons for " .. (specName or "your spec") .. ": 1 Attack (auto-targets), 2 Single-Button Assistant, " .. table.concat(names, ", ") .. ". (/ghbars undo puts your old ones back)")
 end
 
 function GHN:UndoRotationBar()
