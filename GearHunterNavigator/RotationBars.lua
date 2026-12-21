@@ -1,5 +1,6 @@
 local _, GHN = ...
 -- Put your spec's main abilities on buttons 1 through 11 (keys 1-9, 0, -)
+-- and Auto Attack on button 12 (=),
 -- in the order the top-player rotation uses them, first = most important.
 -- Your old buttons are saved first; /ghbars undo puts them back.
 
@@ -35,7 +36,7 @@ local function mainSlots()
   local offset = GetBonusBarOffset and plain(GetBonusBarOffset()) or 0
   if offset and offset > 0 then base = (6 + offset - 1) * 12 end
   local out = {}
-  for i = 1, 11 do out[i] = base + i end
+  for i = 1, 12 do out[i] = base + i end
   return out
 end
 
@@ -97,13 +98,15 @@ function GHN:SetRotationBar(quiet)
   if #spells == 0 then say("None of the " .. (specName or "") .. " abilities are learned yet."); return end
   local slots = mainSlots()
   saveBar(specID, slots)
-  for i, slot in ipairs(slots) do
+  for i = 1, 11 do
     local s = spells[i]
-    if s then placeOn(slot, function() pickupSpell(s.id) end) else clearSlot(slot) end
+    if s then placeOn(slots[i], function() pickupSpell(s.id) end) else clearSlot(slots[i]) end
   end
+  -- Auto Attack on the = key (button 12).
+  placeOn(slots[12], function() pickupSpell(6603) end)
   local names = {}
   for i, s in ipairs(spells) do names[#names + 1] = i .. " " .. s.name end
-  say("Set buttons for " .. (specName or "your spec") .. ": " .. table.concat(names, ", ") .. ". (/ghbars undo puts your old ones back)")
+  say("Set buttons for " .. (specName or "your spec") .. ": " .. table.concat(names, ", ") .. ", = Auto Attack. (/ghbars undo puts your old ones back)")
 end
 
 function GHN:UndoRotationBar()
