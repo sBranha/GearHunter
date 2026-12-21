@@ -118,9 +118,17 @@ function GHN:FindBagUpgrades()
 end
 
 local alerted = {}
+local PAIRED = {[11]=true,[12]=true,[13]=true,[14]=true,[16]=true,[17]=true}
 local function announce(list)
+  -- Only the best item(s) for each slot: when your bags hold two upgrades for
+  -- the same spot, you hear about the better one (two for rings, trinkets
+  -- and one-handers), not a weaker one first.
+  local perSlot = {}
   for _, u in ipairs(list) do
-    if not alerted[u.link] then
+    local key = PAIRED[u.slot] and ((u.slot <= 12 and "ring") or (u.slot <= 14 and "trinket") or "hands") or u.slot
+    perSlot[key] = (perSlot[key] or 0) + 1
+    local limit = PAIRED[u.slot] and 2 or 1
+    if perSlot[key] <= limit and not alerted[u.link] then
       alerted[u.link] = true
       local text = "|cff55ff77Upgrade in your bags:|r " .. u.link .. "  +" .. u.gain .. " item levels (" .. (SLOT_NAME[u.slot] or "?") .. ")"
       if opt("alertChat") then say(text) end
