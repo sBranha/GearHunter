@@ -165,3 +165,84 @@ f:SetScript("OnEvent", function(_, event)
     pcall(GHN.CheckBagUpgrades, GHN)
   end)
 end)
+
+-- ------------------------------------------------------------ bag glow --
+-- A pulsing green glow and arrow on the exact bag slot holding an upgrade,
+-- in WoW's own bags (combined or separate). Cleared when it isn't one.
+local marks = {}
+local function markFor(button)
+  local m = marks[button]
+  if m then return m end
+  m = CreateFrame("Frame", nil, button)
+  m:SetAllPoints(button)
+  m:SetFrameLevel(button:GetFrameLevel() + 5)
+  local glow = m:CreateTexture(nil, "OVERLAY")
+  glow:SetPoint("TOPLEFT", -3, 3); glow:SetPoint("BOTTOMRIGHT", 3, -3)
+  glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+  glow:SetBlendMode("ADD")
+  glow:SetVertexColor(0.3, 1, 0.4, 1)
+  glow:SetTexCoord(0.2, 0.8, 0.2, 0.8)
+  local arrow = m:CreateTexture(nil, "OVERLAY", nil, 2)
+  arrow:SetSize(16, 16)
+  arrow:SetPoint("TOPLEFT", 1, -1)
+  if not pcall(arrow.SetAtlas, arrow, "bags-greenarrow", false) then
+    arrow:SetTexture("Interface\\Buttons\\UI-MicroStream-Green")
+  end
+  local ag = m:CreateAnimationGroup()
+  ag:SetLooping("BOUNCE")
+  local a = ag:CreateAnimation("Alpha")
+  a:SetFromAlpha(1); a:SetToAlpha(0.25); a:SetDuration(0.6)
+  m.anim = ag
+  m:Hide()
+  marks[button] = m
+  return m
+end
+
+local function eachBagButton(fn)
+  local frames = {}
+  if ContainerFrameCombinedBags then frames[#frames + 1] = ContainerFrameCombinedBags end
+  for i = 1, 13 do
+    local f = _G["ContainerFrame" .. i]
+    if f then frames[#frames + 1] = f end
+  end
+  for _, f in ipairs(frames) do
+    if f:IsShown() and f.EnumerateValidItems then
+      for _, button in f:EnumerateValidItems() do fn(button) end
+    end
+  end
+end
+
+function GHN:RefreshBagGlow()
+  local wanted = {}
+  if opt("bagUpgrades") then
+    for _, u in ipairs(self:FindBagUpgrades()) do wanted[u.bag .. ":" .. u.index] = true end
+  end
+  eachBagButton(function(button)
+    local bag = button.GetBagID and button:GetBagID()
+    local slot = button.GetID and button:GetID()
+    local on = bag and slot and wanted[bag .. ":" .. slot]
+    if on then
+      local m = markFor(button)
+      if not m:IsShown() then m:Show(); m.anim:Play() end
+    elseif marks[button] then
+      marks[button].anim:Stop(); marks[button]:Hide()
+    end
+  end)
+end
+
+-- Refresh when bags open or change; a light check once a second while open.
+local glowTick = 0
+local glow = CreateFrame("Frame")
+glow:RegisterEvent("BAG_UPDATE_DELAYED")
+glow:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+glow:RegisterEvent("BAG_CONTAINER_UPDATE")
+glow:SetScript("OnEvent", function()
+  if C_Timer then C_Timer.After(0.2, function() pcall(GHN.RefreshBagGlow, GHN) end) end
+end)
+glow:SetScript("OnUpdate", function(_, el)
+  glowTick = glowTick + (el or 0)
+  if glowTick < 1 then return end
+  glowTick = 0
+  local open = (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) or (ContainerFrame1 and ContainerFrame1:IsShown())
+  if open then pcall(GHN.RefreshBagGlow, GHN) end
+end)
