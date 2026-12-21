@@ -1744,7 +1744,11 @@ local function BuildNavigatorUI(self)
     -- Preferred: the model scene WoW's character window uses ("PanningModelSceneMixinTemplate",
     -- scene 595). It rotates by dragging on its own.
     do
-      local okScene,sc=pcall(CreateFrame,"ModelScene",nil,self.characterStage,"PanningModelSceneMixinTemplate")
+      -- Off for now: it loads but draws nothing on this client. /ghmodel scene turns it on to test.
+      local okScene,sc=false,"disabled"
+      if self.db and self.db.tryCharacterScene then
+        okScene,sc=pcall(CreateFrame,"ModelScene",nil,self.characterStage,"PanningModelSceneMixinTemplate")
+      end
       if not okScene then GHN.characterSceneStatus="fallback model (no PanningModelSceneMixinTemplate: "..tostring(sc)..")" end
       if okScene and sc and sc.TransitionToModelSceneID then
         sc:SetPoint("TOPLEFT",self.characterStage,"TOPLEFT",40,-20)
@@ -2196,6 +2200,11 @@ function GHN:OpenNativeMap()
 end
 
 SLASH_GHMODEL1="/ghmodel"
-SlashCmdList.GHMODEL=function()
+SlashCmdList.GHMODEL=function(msg)
+  if type(msg)=="string" and msg:lower():find("scene") and GHN.db then
+    GHN.db.tryCharacterScene=not GHN.db.tryCharacterScene
+    if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Test scene "..(GHN.db.tryCharacterScene and "ON" or "OFF")..". Type /reload.") end
+    return
+  end
   if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Character page uses: "..tostring(GHN.characterSceneStatus or "old model (scene not tried yet)")) end
 end
