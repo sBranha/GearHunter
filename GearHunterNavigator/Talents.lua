@@ -28,15 +28,25 @@ local function unspentPoints()
   if not configID then return 0 end
   local okI, info = pcall(C_Traits.GetConfigInfo, configID)
   if not okI or type(info) ~= "table" or type(info.treeIDs) ~= "table" then return 0 end
-  local total = 0
+  -- Count only the class and spec trees (the two biggest pools). Hero and
+  -- bonus points have their own small pools and don't mean "talents not set".
+  local seen, pools = {}, {}
   for _, treeID in ipairs(info.treeIDs) do
     local okC, currencies = pcall(C_Traits.GetTreeCurrencyInfo, configID, treeID, false)
     if okC and type(currencies) == "table" then
       for _, c in ipairs(currencies) do
-        local q = plain(c.quantity)
-        if type(q) == "number" and q > 0 then total = total + q end
+        local id, q, max = plain(c.traitCurrencyID), plain(c.quantity), plain(c.maxQuantity)
+        if id and not seen[id] and type(q) == "number" then
+          seen[id] = true
+          pools[#pools + 1] = {q = q, max = type(max) == "number" and max or 0}
+        end
       end
     end
+  end
+  table.sort(pools, function(a, b) return a.max > b.max end)
+  local total = 0
+  for i = 1, math.min(2, #pools) do
+    if pools[i].q > 0 then total = total + pools[i].q end
   end
   return total
 end
