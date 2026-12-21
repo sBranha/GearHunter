@@ -249,7 +249,7 @@ function GH:GetCharacterScene()
     return ART_ROOT..file,file,class,specID,race,faction,requestedID
 end
 -- Pixels to lower the character for scenes whose floor sits lower.
-local SCENE_FLOOR_DROP={EVOKER=26}
+local SCENE_FLOOR_DROP={EVOKER=26,MAGE=32}
 function GH:UpdateCharacterBackground()
     local bg=self.characterBackground
     if not bg or not bg.scene then return end
