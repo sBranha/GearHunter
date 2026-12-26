@@ -1,3 +1,7 @@
+# Gear Hunter Navigator v0.7.1
+
+- New version notice: when someone in your guild or group has a newer Navigator, you get one chat message saying which version is out and that it's at gearhunter.net. Only the version number is shared. /ghversion shows yours, and /ghsettings turns the message off.
+
 # Gear Hunter Navigator v0.7.0
 
 - How many do I own? Hover over any item to see how many you have on every character: bags, bank, mail and worn, plus the Warband bank. Guild bank tabs you've opened are listed too.

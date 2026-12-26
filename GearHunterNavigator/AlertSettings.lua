@@ -16,6 +16,8 @@ local OPTIONS = {
   {head = "Your characters"},
   {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},
   {key = "altGear", label = "Tell me when another character has better gear for me", tip = "Only counts gear you could send over, not soulbound gear. /ghalts lists it.", default = true},
+  {head = "Updates"},
+  {key = "updateNotice", label = "Tell me when there's a new version", tip = "Compares version numbers with other Navigator users in your guild and group. /ghversion checks now.", default = true},
   {head = "Map"},
   {key = "discoveryHideVisited", label = "Hide treasures and rares I've already done", tip = "Same as the Hide Visited box on the world map.", default = false,
     set = function(v) if GHN.SetHideVisited then GHN:SetHideVisited(v) end end},
@@ -102,7 +104,7 @@ end
 local function showStandalone()
   if not panel.standalone then
     local f = CreateFrame("Frame", "GearHunterNavigatorSettings", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(620, 590)
+    f:SetSize(620, 650)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)

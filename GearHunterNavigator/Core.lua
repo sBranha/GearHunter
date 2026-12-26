@@ -1,6 +1,6 @@
 local ADDON, GHN = ...
 _G.GearHunterNavigator = GHN
-GHN.version = "0.7.0"
+GHN.version = "0.7.1"
 GHN.EVENT_LIMIT = 40
 local defaults = { steps = {}, notes = {}, diagnostic = {}, mountID = nil, tab = "Dashboard" }
 
@@ -373,4 +373,108 @@ function GHN:IsPlaceholderMount(name,hideOnChar)
   local n=name:gsub("^%s+","")
   return n:find("^%[PH%]")~=nil or n:find("^%(PH%)")~=nil or n:find("^PH ")~=nil
     or n:find("^%[DND%]")~=nil or n:find("^%(DND%)")~=nil or n:find("^Test Mount")~=nil
+end
+
+-- ------------------------------------------------------ new version notice --
+-- Addons can't go online, so copies of Navigator compare version numbers with
+-- each other in your guild and group. Only a version number is ever sent, and
+-- the download address always comes from this file, never from a message.
+do
+  local PREFIX, SITE = "GHNAV", "gearhunter.net"
+  local lastSent, answer, told, wasGrouped = {}, {}, nil, {}
+  local function plain(v)
+    if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
+    return v
+  end
+  local function parse(text)
+    if type(text) ~= "string" then return nil end
+    local a, b, c = text:match("^(%d%d?)%.(%d%d?%d?)%.(%d%d?%d?)$")
+    if not a then return nil end
+    return tonumber(a) * 1000000 + tonumber(b) * 1000 + tonumber(c)
+  end
+  local mine = parse(GHN.version) or 0
+  local function notify(version, always)
+    if told == version and not always then return end
+    if GHN.AlertOption and not GHN:AlertOption("updateNotice") and not always then return end
+    told = version
+    if DEFAULT_CHAT_FRAME then
+      DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r |cff55ff77Version " .. version .. " is out|r (you have " .. GHN.version .. "). Get it free at |cff66bbff" .. SITE .. "|r")
+    end
+  end
+  -- The newest version heard of, kept for two weeks so you're reminded at login.
+  local function newest()
+    local seen = GHN.db and GHN.db.newestVersion
+    if type(seen) ~= "table" then return nil end
+    local n = parse(seen.version)
+    if not n or n <= mine or (time and time() - (tonumber(seen.at) or 0) > 14 * 86400) then
+      GHN.db.newestVersion = nil
+      return nil
+    end
+    return seen.version, n
+  end
+  local function send(channel)
+    local now = GetTime and GetTime() or 0
+    if lastSent[channel] and now - lastSent[channel] < 60 then return end
+    if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
+    if C_ChatInfo.InChatMessagingLockdown then
+      local ok, locked = pcall(C_ChatInfo.InChatMessagingLockdown)
+      if ok and locked then return end
+    end
+    lastSent[channel] = now
+    pcall(C_ChatInfo.SendAddonMessage, PREFIX, "V " .. GHN.version, channel)
+  end
+  local function groupChannel()
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if IsInRaid and IsInRaid() then return "RAID" end
+    if IsInGroup and IsInGroup() then return "PARTY" end
+  end
+  local ALLOWED = {GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true}
+  local function heard(text, channel)
+    text, channel = plain(text), plain(channel)
+    if type(text) ~= "string" or not ALLOWED[channel or ""] then return end
+    local version = text:match("^V (%S+)$")
+    local n = parse(version)
+    if not n then return end
+    if n >= mine then answer[channel] = nil end -- somebody already said it
+    if n > mine then
+      local _, known = newest()
+      if GHN.db and (not known or n >= known) then GHN.db.newestVersion = {version = version, at = time and time() or 0} end
+      if not known or n >= known then notify(version) end
+    elseif n < mine and not answer[channel] then
+      -- Someone is behind: one copy answers, after a short random wait.
+      local ticket = {}
+      answer[channel] = ticket
+      C_Timer.After(2 + math.random() * 6, function()
+        if answer[channel] == ticket then answer[channel] = nil; send(channel) end
+      end)
+    end
+  end
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({"PLAYER_LOGIN", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE"}) do pcall(f.RegisterEvent, f, e) end
+  f:SetScript("OnEvent", function(_, e, prefix, text, channel)
+    if e == "CHAT_MSG_ADDON" then
+      if plain(prefix) == PREFIX then pcall(heard, text, channel) end
+    elseif e == "PLAYER_LOGIN" then
+      if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
+      C_Timer.After(12, function()
+        if IsInGuild and IsInGuild() then send("GUILD") end
+        local g = groupChannel()
+        if g then wasGrouped[g] = true; send(g) end
+        local v = newest()
+        if v then notify(v) end
+      end)
+    else
+      local g = groupChannel()
+      if g and not wasGrouped[g] then C_Timer.After(3, function() if groupChannel() == g then send(g) end end) end
+      wasGrouped = g and {[g] = true} or {}
+    end
+  end)
+  SLASH_GHVERSION1 = "/ghversion"
+  SlashCmdList.GHVERSION = function()
+    local v = newest()
+    if v then notify(v, true)
+    elseif DEFAULT_CHAT_FRAME then
+      DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r You have version " .. GHN.version .. ". I haven't heard of a newer one from your guild or group. You can check at |cff66bbff" .. SITE .. "|r")
+    end
+  end
 end
