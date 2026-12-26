@@ -1,5 +1,6 @@
-# Gear Hunter Navigator v0.7.1
+# Gear Hunter Navigator v0.7.2
 
+- Loot for your other characters: when you pick up a piece that would be an upgrade for one of your other characters, Navigator tells you who and by how much. Only account bound and bind on equip gear, never soulbound. Hovering over the piece in your bags shows it too. Log in to each character once so Navigator knows what they wear. Turn it off in /ghsettings.
 - New version notice: when someone in your guild or group has a newer Navigator, you get one chat message saying which version is out and that it's at gearhunter.net. Only the version number is shared. /ghversion shows yours, and /ghsettings turns the message off.
 
 # Gear Hunter Navigator v0.7.0

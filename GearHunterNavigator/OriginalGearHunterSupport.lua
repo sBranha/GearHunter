@@ -8,9 +8,10 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
-    {version="0.7.1",title="Know when there's an update",items={
+    {version="0.7.2",title="Loot for your other characters",items={
+        "When you pick up an account bound or bind on equip piece that is an upgrade for one of your other characters, Navigator tells you who it is for. Soulbound gear is left out.",
         "Navigator tells you in chat when someone in your guild or group has a newer version. Only the version number is shared."},
-        how="It works by itself. Type /ghversion to see your version, or turn the message off in /ghsettings."},
+        how="Log in to each character once so Navigator knows what they wear. Type /ghversion to see your version, or turn the message off in /ghsettings."},
     {version="0.7.0",title="All your characters in one place",items={
         "Hover over any item to see how many you own on every character: bags, bank, mail and worn, plus the Warband bank.",
         "Navigator tells you when another character has a better piece of gear you could send over. Soulbound gear is left out.",

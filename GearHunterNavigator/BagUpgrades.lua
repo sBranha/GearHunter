@@ -52,7 +52,8 @@ local function ilvl(link)
   return plain(v)
 end
 
-local function canUse(link, class)
+-- who = {level, primary, role} checks another character; without it, you.
+local function canUse(link, class, who)
   local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
   local _, _, _, equipLoc, _, classID, subID = call(getInstant, link)
   equipLoc, classID, subID = plain(equipLoc), plain(classID), plain(subID)
@@ -72,8 +73,10 @@ local function canUse(link, class)
   -- Your current spec: the main stat must match (Strength, Agility or
   -- Intellect); shields only for specs that use them.
   local spec = GetSpecialization and GetSpecialization()
-  if spec and GetSpecializationInfo then
-    local _, _, _, _, role, primary = GetSpecializationInfo(spec)
+  if who or (spec and GetSpecializationInfo) then
+    local role, primary
+    if who then role, primary = who.role, who.primary
+    else role, primary = select(5, GetSpecializationInfo(spec)) end
     primary, role = plain(primary), plain(role)
     if equipLoc == "INVTYPE_SHIELD" and primary ~= 4 and role ~= "TANK" then return nil end
     local stats = (C_Item and C_Item.GetItemStats and call(C_Item.GetItemStats, link)) or (GetItemStats and call(GetItemStats, link))
@@ -95,7 +98,8 @@ local function canUse(link, class)
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local minLevel = select(5, call(getInfo, link))
   minLevel = plain(minLevel)
-  if minLevel and UnitLevel and minLevel > (UnitLevel("player") or 0) then return nil end
+  local level = who and who.level or (not who and UnitLevel and UnitLevel("player")) or 0
+  if minLevel and minLevel > level then return nil end
   return equipLoc
 end
 
@@ -502,6 +506,33 @@ do
       if id then worn[id] = (worn[id] or 0) + 1 end
     end
     c.worn = {items = worn}
+    -- What this character wears and which spec it plays, so loot on your other
+    -- characters can be compared with it. Kept only when all of it is readable.
+    local levels, complete = {}, true
+    for slot in pairs(SLOT_NAME) do
+      local id = plain(call(GetInventoryItemID, "player", slot))
+      if id then
+        local link = plain(call(GetInventoryItemLink, "player", slot))
+        local ready = not (C_Item and C_Item.IsItemDataCachedByID) or plain(call(C_Item.IsItemDataCachedByID, id)) ~= false
+        local lvl = link and ready and ilvl(link)
+        if lvl and lvl > 1 then levels[slot] = lvl else complete = false end
+      else
+        levels[slot] = 0
+      end
+    end
+    local spec = plain(call(GetSpecialization))
+    local role, primary
+    if spec then role, primary = select(5, call(GetSpecializationInfo, spec)) end
+    if complete then
+      local main, off = call(GetInventoryItemLink, "player", 16), call(GetInventoryItemLink, "player", 17)
+      local loc = plain(select(4, call(getInstant, main or 0)))
+      c.wear = {
+        levels = levels, level = plain(call(UnitLevel, "player")), role = plain(role), primary = plain(primary),
+        offWeapon = plain(select(6, call(getInstant, off or 0))) == 2,
+        twoHander = levels[17] == 0 and (loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT"),
+      }
+    end
+    if GHN.CheckLootForAlts then GHN:CheckLootForAlts(c) end
   end
   local function readBank()
     if not atBank then return end
@@ -682,6 +713,81 @@ do
     if #fresh > 3 then say("  ...and " .. (#fresh - 3) .. " more. Type /ghalts to see them all.") end
   end
 
+  -- Loot for your other characters ------------------------------------------
+  -- Which other characters a piece would be an upgrade for, best gain first.
+  -- Second result is true while the item is still loading.
+  function GHN:AltsWhoWant(link)
+    local out, r = {}, root()
+    local id, _, _, loc = call(getInstant, link)
+    id, loc = plain(id), plain(loc)
+    if not r or not id or not SLOTS[loc or ""] then return out, false end
+    if C_Item and C_Item.IsItemDataCachedByID and plain(call(C_Item.IsItemDataCachedByID, id)) == false then
+      if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+      return out, true
+    end
+    local lvl = ilvl(link)
+    if not lvl then return out, true end
+    local mine = (myKey())
+    for key, c in pairs(r.chars) do
+      local w = c.wear
+      if key ~= mine and type(w) == "table" and c.class and canUse(link, c.class, w) then
+        local slots = SLOTS[loc]
+        if loc == "INVTYPE_WEAPON" and not w.offWeapon then slots = {16} end
+        local target, worst
+        for _, s in ipairs(slots) do
+          local have = w.levels[s] or 0
+          if not (s == 17 and w.twoHander) and (not worst or have < worst) then target, worst = s, have end
+        end
+        if worst and lvl > worst then
+          out[#out + 1] = {name = displayName(c, key), gain = lvl - worst, slot = target, key = key}
+        end
+      end
+    end
+    table.sort(out, function(a, b)
+      if a.gain ~= b.gain then return a.gain > b.gain end
+      return a.key < b.key
+    end)
+    return out, false
+  end
+
+  local before, saidFor
+  local function announceForAlts(link, tries)
+    local list, waiting = GHN:AltsWhoWant(link)
+    if waiting then
+      if tries < 6 then C_Timer.After(1, function() pcall(announceForAlts, link, tries + 1) end) end
+      return
+    end
+    if #list == 0 then return end
+    -- If you need it yourself, the bag upgrade alert already says so.
+    for _, u in ipairs(GHN:FindBagUpgrades()) do if u.link == link then return end end
+    local names = {}
+    for i = 1, math.min(3, #list) do names[i] = list[i].name .. " +" .. list[i].gain end
+    if #list > 3 then names[#names + 1] = (#list - 3) .. " more" end
+    if opt("alertChat") then
+      say("|cff55ff77Upgrade for another character:|r " .. link .. " (" .. (SLOT_NAME[list[1].slot] or "?") .. ") - " .. table.concat(names, ", ") .. ". You can send it.")
+    end
+    if opt("alertBanner") and RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo then
+      RaidNotice_AddMessage(RaidWarningFrame, "Upgrade for " .. list[1].name .. ": +" .. list[1].gain .. " " .. (SLOT_NAME[list[1].slot] or ""), ChatTypeInfo["RAID_WARNING"])
+    end
+    if opt("alertSound") and PlaySound and SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST then pcall(PlaySound, SOUNDKIT.UI_EPICLOOT_TOAST) end
+  end
+  -- c.bags.gear holds only account bound and bind on equip pieces (see canSend).
+  function GHN:CheckLootForAlts(c)
+    local now = {}
+    for _, link in ipairs(c.bags and c.bags.gear or {}) do now[link] = true end
+    local old = before
+    before, saidFor = now, saidFor or {}
+    -- The first look after login, and moving things at the bank or mailbox,
+    -- isn't new loot.
+    if not old or atBank or atMail or not opt("altLoot") then return end
+    for link in pairs(now) do
+      if not old[link] and not saidFor[link] then
+        saidFor[link] = true
+        announceForAlts(link, 0)
+      end
+    end
+  end
+
   -- Tooltip ----------------------------------------------------------------
   local function addToTooltip(tooltip, data)
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
@@ -696,6 +802,15 @@ do
           tooltip:AddDoubleLine("  " .. rows[i].name, rows[i].detail, .8, .85, .95, .8, .85, .95)
         end
         if #rows > 8 then tooltip:AddLine("  ...and " .. (#rows - 8) .. " more", .6, .6, .6) end
+      end
+    end
+    if opt("altLoot") and before then
+      local link = plain(data.hyperlink) or (tooltip.GetItem and plain(select(2, call(tooltip.GetItem, tooltip))))
+      if link and before[link] then
+        local list = GHN:AltsWhoWant(link)
+        for i = 1, math.min(3, #list) do
+          tooltip:AddLine("Upgrade for " .. list[i].name .. ": +" .. list[i].gain, .35, 1, .5)
+        end
       end
     end
     if opt("altGear") then
@@ -730,7 +845,11 @@ do
     if #list == 0 and not waiting then say("None of your other characters has better gear you could use right now.") end
     for i = 1, math.min(12, #list) do say("  " .. line(list[i])) end
     local names = {}
-    for key, c in pairs(r.chars) do names[#names + 1] = displayName(c, key) .. (c.bank and "" or " (bank not seen yet)") end
+    for key, c in pairs(r.chars) do local need = {}
+      if not c.bank then need[#need + 1] = "open its bank" end
+      if not c.wear then need[#need + 1] = "log in once" end
+      names[#names + 1] = displayName(c, key) .. (#need > 0 and (" (" .. table.concat(need, ", ") .. ")") or "")
+    end
     table.sort(names)
     say("Characters I know: " .. table.concat(names, ", ") .. (r.warband.items and "" or ". Open your bank once to add the Warband bank") .. ".")
   end
