@@ -126,6 +126,9 @@ function GH:ToggleTransmogGoal(rec)
     self.transmogResultRevision=(self.transmogResultRevision or 0)+1
     self:RefreshTransmogHunter()
 end
+-- Records waiting for a name, by item ID, so an arriving item is a quick lookup.
+local unnamedByItem={}
+local namesDirty=false
 local function materializeAppearance(gh,entry,cat)
     if type(entry)~="table" or not validID(entry.visualID) then return nil end
     local info={visualID=entry.visualID,category=cat,
@@ -152,7 +155,15 @@ local function materializeAppearance(gh,entry,cat)
             info.name=best.name
         end
     end
-    info.name=info.name or ("Appearance #"..entry.visualID)
+    if not info.name then
+        info.name="Appearance #"..entry.visualID
+        info.unnamed=validID(info.itemID) or nil
+        if info.unnamed then
+            local list=unnamedByItem[info.itemID]
+            if not list then list={};unnamedByItem[info.itemID]=list end
+            list[#list+1]=info
+        end
+    end
     info.icon=iconFor(info.itemID)
     if not info.icon and validID(info.sourceID) and C_TransmogCollection.GetSourceIcon then
         local success,img=pcall(C_TransmogCollection.GetSourceIcon,info.sourceID)
@@ -160,6 +171,85 @@ local function materializeAppearance(gh,entry,cat)
     end
     if not info.icon then info.icon=ROOT.."item-placeholder.tga" end
     return info
+end
+-- Names of items WoW hasn't loaded yet show as "Appearance #123". Ask for them
+-- a few at a time while the page is open, and re-sort the list at most every
+-- two seconds. (Updating the list for every single loaded item froze the game.)
+local namer=CreateFrame("Frame")
+local function isUnnamed(r)
+    return r.unnamed==true
+end
+function GH:StopTransmogNames()
+    namer:SetScript("OnUpdate",nil)
+    self.transmogNamesLeft=nil
+end
+local function askName(r)
+    local name=readName(r.itemID,nil)
+    if name then r.name=name;r.unnamed=nil;return true end
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID,r.itemID) end
+end
+function GH:StartTransmogNames()
+    local queue={}
+    -- The category being viewed comes first.
+    local current=self.transmogCategory
+    for _,r in ipairs((self.transmogCache or {})[current] or {}) do
+        if isUnnamed(r) then queue[#queue+1]=r end
+    end
+    for cat,cache in pairs(self.transmogCache or {}) do
+        if cat~=current then
+            for _,r in ipairs(cache) do if isUnnamed(r) then queue[#queue+1]=r end end
+        end
+    end
+    if #queue==0 then self:StopTransmogNames();return end
+    local waiting={}
+    local pos,pause,sinceRefresh,idle,sinceRows=1,0,0,0,0
+    local progress=false
+    local function showNames()
+        namesDirty=false;sinceRefresh=0
+        GH.transmogResultRevision=(GH.transmogResultRevision or 0)+1
+        GH:RefreshTransmogHunter()
+    end
+    namer:SetScript("OnUpdate",function(_,elapsed)
+        -- Nothing loads while the page is closed, so it can't slow down play.
+        local ui=GH.transmogUI
+        if GH.transmogScan or not (ui and ui.panel:IsVisible()) then return end
+        sinceRefresh=sinceRefresh+elapsed
+        if namesDirty and sinceRefresh>=2 then showNames();return end
+        -- Rows on screen are named first and update right away.
+        sinceRows=sinceRows+elapsed
+        if sinceRows>=0.25 then
+            sinceRows=0
+            for _,row in ipairs(ui.rows or {}) do
+                local r=row:IsShown() and row.record
+                if r and isUnnamed(r) and askName(r) then row.title:SetText(r.name);namesDirty=true;progress=true end
+            end
+            GH.transmogNamesLeft=#waiting+math.max(0,#queue-pos+1)
+            GH:ShowTransmogStatus()
+        end
+        if pause>0 then pause=pause-elapsed;return end
+        local started=debugprofilestop and debugprofilestop() or 0
+        for _=1,15 do
+            local r=queue[pos]
+            if not r then
+                -- End of a pass: give WoW a moment, then retry what's left.
+                idle=progress and 0 or idle+1
+                progress=false
+                queue,waiting,pos=waiting,{},1
+                if #queue==0 or idle>=6 then
+                    GH:StopTransmogNames()
+                    if namesDirty then showNames() end
+                    return
+                end
+                pause=1
+                return
+            end
+            pos=pos+1
+            if not isUnnamed(r) then progress=true
+            elseif askName(r) then namesDirty=true;progress=true
+            else waiting[#waiting+1]=r end
+            if debugprofilestop and debugprofilestop()-started>4 then return end
+        end
+    end)
 end
 local worker=CreateFrame("Frame")
 function GH:StartTransmogCatalogScan(all)
@@ -191,7 +281,7 @@ function GH:StartTransmogCatalogScan(all)
                     GH.transmogStatus="Collection scan complete: "..job.processed.." appearances read"
                     if job.all then GH.transmogAllIndexed=true end
                     GH.transmogScan=nil;worker:SetScript("OnUpdate",nil)
-                    GH:RefreshTransmogHunter();return
+                    GH:RefreshTransmogHunter();GH:StartTransmogNames();return
                 end
                 local ok,entries=pcall(C_TransmogCollection.GetCategoryAppearances,category)
                 job.list=(ok and type(entries)=="table") and entries or {}
@@ -277,6 +367,9 @@ function GH:GetTransmogMatches()
     end
     table.sort(results,function(a,b)
         if a.isCollected~=b.isCollected then return not a.isCollected end
+        -- Items still waiting for their name go last.
+        local aWait,bWait=isUnnamed(a),isUnnamed(b)
+        if aWait~=bWait then return bWait end
         local aName,bName=(a.name or ""):lower(),(b.name or ""):lower()
         if aName~=bName then return aName<bName end
         return a.visualID<b.visualID
@@ -290,6 +383,16 @@ function GH:SelectTransmog(rec)
     self.transmogSourceCacheFor=nil
     self:RefreshTransmogHunter()
 end
+function GH:ShowTransmogStatus()
+    local ui=self.transmogUI
+    if not ui then return end
+    local completed=0
+    for _ in pairs(self.transmogCache or {}) do completed=completed+1 end
+    local left=self.transmogNamesLeft or 0
+    ui.status:SetText((self.transmogStatus or "Browse appearances from Blizzard's Collection")..
+        "  |  Categories ready: "..completed.." / "..#categories..
+        (left>0 and ("  |  Loading names: "..left.." left") or ""))
+end
 function GH:RefreshTransmogHunter()
     local ui=self.transmogUI
     if not ui or not ui.panel:IsShown() then return end
@@ -300,11 +403,8 @@ function GH:RefreshTransmogHunter()
         self:ReloadTransmogCategory()
     end
     ui.category.caption:SetText((categoryNames[self.transmogCategory] or "Category"):upper())
-    local completed=0
-    for _ in pairs(self.transmogCache) do completed=completed+1 end
     ui.index.caption:SetText(self.transmogScan and "STOP INDEXING" or "INDEX ALL CATEGORIES")
-    ui.status:SetText((self.transmogStatus or "Browse appearances from Blizzard's Collection")..
-        "  |  Categories ready: "..completed.." / "..#categories)
+    self:ShowTransmogStatus()
     for _,b in ipairs(ui.filters) do
         local active=b.mode==(self.transmogFilter or "Missing")
         b:SetBackdropColor(active and 0.11 or 0.034,active and 0.20 or 0.070,active and 0.34 or 0.12,1)
@@ -543,60 +643,36 @@ function GH:CreateTransmogPanel(parent)
     end)
     p:Hide()
 end
--- 0.6.1: opening a category loads thousands of items, and WoW sends one
--- ITEM_DATA_LOAD_RESULT per item. Re-reading and re-sorting the whole list for
--- each one froze the game, so collect them and update the list once.
-local loadedItems={}
-local nameUpdatePending=false
-local function applyLoadedNames()
-    nameUpdatePending=false
-    -- Records are still being built: wait until the scan has finished.
-    if GH.transmogScan then
-        nameUpdatePending=true
-        C_Timer.After(0.5,applyLoadedNames)
-        return
-    end
-    local ids=loadedItems
-    loadedItems={}
-    local changed=false
-    for _,cache in pairs(GH.transmogCache or {}) do
-        for _,r in ipairs(cache) do
-            if r.itemID and ids[r.itemID] and r.name=="Appearance #"..r.visualID then
-                local name=readName(r.itemID,nil)
-                if name then r.name=name;changed=true end
-            end
-        end
-    end
-    if changed then
-        GH.transmogResultRevision=(GH.transmogResultRevision or 0)+1
-        GH:RefreshTransmogHunter()
-    end
-end
 local watcher=CreateFrame("Frame")
-for _,name in ipairs({"TRANSMOG_COLLECTION_UPDATED","NEW_TRANSMOG_ADDED","ITEM_DATA_LOAD_RESULT"}) do
+for _,name in ipairs({"TRANSMOG_COLLECTION_UPDATED","NEW_TRANSMOG_ADDED"}) do
     pcall(watcher.RegisterEvent,watcher,name)
 end
-watcher:SetScript("OnEvent",function(_,event,itemID,success)
+-- WoW keeps only some loaded items in memory, so take each name as it arrives.
+-- This does one lookup per item; the list itself is redrawn by the timer above.
+local nameWatcher=CreateFrame("Frame")
+pcall(nameWatcher.RegisterEvent,nameWatcher,"ITEM_DATA_LOAD_RESULT")
+pcall(nameWatcher.RegisterEvent,nameWatcher,"GET_ITEM_INFO_RECEIVED")
+nameWatcher:SetScript("OnEvent",function(_,_,itemID,success)
+    local list=success~=false and type(itemID)=="number" and unnamedByItem[itemID]
+    if not list then return end
+    local name=readName(itemID,nil)
+    if not name then return end
+    unnamedByItem[itemID]=nil
+    for _,r in ipairs(list) do r.name=name;r.unnamed=nil end
+    namesDirty=true
+end)
+watcher:SetScript("OnEvent",function()
     if not GH.db then return end
-    if event=="ITEM_DATA_LOAD_RESULT" then
-        -- A name may arrive after a source item is initially uncached.
-        if success==false or type(itemID)~="number" then return end
-        if not GH.transmogScan and not next(GH.transmogCache or {}) then return end
-        loadedItems[itemID]=true
-        if not nameUpdatePending then
-            nameUpdatePending=true
-            C_Timer.After(0.5,applyLoadedNames)
-        end
-        return
-    end
     -- Blizzard controls collected/missing state; never persist old booleans.
     GH.transmogCache={}
+    unnamedByItem={}
     GH.selectedTransmog=nil
     GH.transmogSourceCacheFor=nil
     GH.transmogResultRevision=(GH.transmogResultRevision or 0)+1
     GH.transmogAllIndexed=false
     GH.transmogScan=nil
     worker:SetScript("OnUpdate",nil)
+    GH:StopTransmogNames()
     GH.transmogStatus="Collection changed. Refreshing current category..."
     GH:RefreshTransmogHunter()
 end)

@@ -1,3 +1,8 @@
+# Gear Hunter Navigator v0.6.2
+
+- Transmog page: item names load within a few seconds again. In v0.6.1 many showed as "Appearance #1234". Still no freezing.
+- Items waiting for a name go to the bottom of the list, and the page shows how many are left.
+
 # Gear Hunter Navigator v0.6.1
 
 - Transmog page: fixed the game freezing when the page loads. Item names now load in the background and the list updates once instead of once per item.
