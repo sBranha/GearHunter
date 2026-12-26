@@ -181,7 +181,9 @@ function GH:StartTransmogCatalogScan(all)
         local job=GH.transmogScan
         if not job then worker:SetScript("OnUpdate",nil);return end
         local processed=0
-        while processed<30 do
+        -- Never spend more than a few milliseconds of one frame on indexing.
+        local started=debugprofilestop and debugprofilestop() or 0
+        while processed<30 and (processed==0 or not debugprofilestop or debugprofilestop()-started<6) do
             if not job.list then
                 job.index=job.index+1
                 local category=job.categories[job.index]
@@ -541,37 +543,60 @@ function GH:CreateTransmogPanel(parent)
     end)
     p:Hide()
 end
+-- 0.6.1: opening a category loads thousands of items, and WoW sends one
+-- ITEM_DATA_LOAD_RESULT per item. Re-reading and re-sorting the whole list for
+-- each one froze the game, so collect them and update the list once.
+local loadedItems={}
+local nameUpdatePending=false
+local function applyLoadedNames()
+    nameUpdatePending=false
+    -- Records are still being built: wait until the scan has finished.
+    if GH.transmogScan then
+        nameUpdatePending=true
+        C_Timer.After(0.5,applyLoadedNames)
+        return
+    end
+    local ids=loadedItems
+    loadedItems={}
+    local changed=false
+    for _,cache in pairs(GH.transmogCache or {}) do
+        for _,r in ipairs(cache) do
+            if r.itemID and ids[r.itemID] and r.name=="Appearance #"..r.visualID then
+                local name=readName(r.itemID,nil)
+                if name then r.name=name;changed=true end
+            end
+        end
+    end
+    if changed then
+        GH.transmogResultRevision=(GH.transmogResultRevision or 0)+1
+        GH:RefreshTransmogHunter()
+    end
+end
 local watcher=CreateFrame("Frame")
 for _,name in ipairs({"TRANSMOG_COLLECTION_UPDATED","NEW_TRANSMOG_ADDED","ITEM_DATA_LOAD_RESULT"}) do
     pcall(watcher.RegisterEvent,watcher,name)
 end
-watcher:SetScript("OnEvent",function(_,event)
+watcher:SetScript("OnEvent",function(_,event,itemID,success)
     if not GH.db then return end
-    if event~="ITEM_DATA_LOAD_RESULT" then
-        -- Blizzard controls collected/missing state; never persist old booleans.
-        GH.transmogCache={}
-        GH.selectedTransmog=nil
-        GH.transmogSourceCacheFor=nil
-        GH.transmogResultRevision=(GH.transmogResultRevision or 0)+1
-        GH.transmogAllIndexed=false
-        GH.transmogScan=nil
-        worker:SetScript("OnUpdate",nil)
-        GH.transmogStatus="Collection changed. Refreshing current category..."
-    elseif GH.transmogScan then return end
-    if GH.transmogUI and GH.transmogUI.panel:IsShown() then
-        if event=="ITEM_DATA_LOAD_RESULT" then
-            -- A name may arrive after a source item is initially uncached.
-            for _,cache in pairs(GH.transmogCache or {}) do
-                for _,r in ipairs(cache) do
-                    if r.itemID and r.name=="Appearance #"..r.visualID then
-                        r.name=readName(r.itemID,r.name)
-                    end
-                end
-            end
+    if event=="ITEM_DATA_LOAD_RESULT" then
+        -- A name may arrive after a source item is initially uncached.
+        if success==false or type(itemID)~="number" then return end
+        if not GH.transmogScan and not next(GH.transmogCache or {}) then return end
+        loadedItems[itemID]=true
+        if not nameUpdatePending then
+            nameUpdatePending=true
+            C_Timer.After(0.5,applyLoadedNames)
         end
-        if event=="ITEM_DATA_LOAD_RESULT" then
-            GH.transmogResultRevision=(GH.transmogResultRevision or 0)+1
-        end
-        GH:RefreshTransmogHunter()
+        return
     end
+    -- Blizzard controls collected/missing state; never persist old booleans.
+    GH.transmogCache={}
+    GH.selectedTransmog=nil
+    GH.transmogSourceCacheFor=nil
+    GH.transmogResultRevision=(GH.transmogResultRevision or 0)+1
+    GH.transmogAllIndexed=false
+    GH.transmogScan=nil
+    worker:SetScript("OnUpdate",nil)
+    GH.transmogStatus="Collection changed. Refreshing current category..."
+    GH:RefreshTransmogHunter()
 end)

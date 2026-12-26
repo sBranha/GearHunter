@@ -54,6 +54,10 @@ local function itemTooltip(frame,rec)
     GameTooltip:SetOwner(frame,"ANCHOR_RIGHT")
     local ok=pcall(GameTooltip.SetHyperlink,GameTooltip,rec.link)
     if not ok then GameTooltip:SetText(rec.name or "Item") end
+    -- The Adventure Guide link always shows the dungeon's base item level.
+    if rec.mythicPlus and rec.level then
+        GameTooltip:AddLine("Drops at item level "..tostring(rec.level).." from this Mythic+ chest. The stats shown are for the base version.",1,0.82,0.3,true)
+    end
     GameTooltip:Show()
     if GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
 end
@@ -102,7 +106,7 @@ local function renderDetail(self)
         d.name:SetText("Gear Hunter settings")
         d.ilevel:SetText("Level-aware equipment / v"..tostring(self.version))
         d.icon:SetTexture(GH_ICON_ROOT.."settings.tga")
-        d.descr:SetText("Data from your equipped gear and Blizzard's Encounter Journal.\n\nTonight is a difficulty preference, not eligibility or guaranteed loot.\n\nBest Item Level is not simulated Best in Slot.\n\nOnly verified sources can open map pins.")
+        d.descr:SetText("Data from your equipped gear and Blizzard's Encounter Journal.\n\nTonight is a preference, not guaranteed loot.\n\nBest Item Level is not simulated Best in Slot.\n\nOnly verified sources can open map pins.")
     elseif not rec then
         d.title:SetText(self.tab=="Character" and "YOUR EQUIPMENT" or "CHOOSE YOUR NEXT TARGET")
         d.name:SetText(self.tab=="Character" and "Choose a gear slot" or "Find. Upgrade. Navigate.")
@@ -113,7 +117,7 @@ local function renderDetail(self)
             self.tab=="My Gear" and
             "Select your equipped item to see its upgrade track and maximum possible item level, when Blizzard provides that data.\n\nTo see an exact currency cost, use the in-game item-upgrade vendor." or
             self.tab=="Tonight" and
-            "Choose the highest Mythic+ key and raid difficulty you plan to run above the list.\n\nTargets here use verified loot sources at or below those limits. Click a target to navigate to its source." or
+            "Choose the highest Mythic+ key and raid difficulty you plan to run above the list.\n\nClick a target to find it." or
             "Scan the Adventure Guide. Choose an item and see its verified dungeon or raid source.\n\nThe Upgrade Route tab groups targets by destination.")
     elseif isGear then
         local upgrade=rec.upgrade
@@ -191,10 +195,10 @@ local function renderDetail(self)
     end
     if d.mapHelp then
         d.mapHelp:SetText(self.navStatus or (isGear and
-            "Upgrade caps come from WoW. Precise costs require the item upgrader NPC." or
-            rec and rec.fromBag and "Already in bags - open inventory to equip. No map waypoint needed." or
+            "Exact costs: visit the item upgrader." or
+            rec and rec.fromBag and "Already in your bags. Open them to equip it." or
             rec and not rec.sourceVerified and "Unverified source. Rescan before navigating." or
-            "Map pins use verified entrances or nearby bosses. Mark Here saves a manual source pin."))
+            "Pins use verified entrances or nearby bosses."))
     end
 end
 
@@ -281,7 +285,7 @@ function GH:Refresh()
     local cap=self:GetCurrentLevelCap()
     local mode=(cap and level>=cap) and "ENDGAME" or "LEVELING"
     local headerTop=(UnitName("player") or "Player").."  |  Level "..level.."  |  "..specName.." "..class
-    local headerSub=(ilvl and ("iLvl "..string.format("%.1f",ilvl)) or "iLvl ?").."  |  "..faction.."  |  Gear Hunter v"..self.version
+    local headerSub=(ilvl and ("iLvl "..string.format("%.1f",ilvl)) or "iLvl ?").."  |  "..faction
     if self.infoTop and self.infoSub then
         self.infoTop:SetText(headerTop)
         self.infoSub:SetText(headerSub)
@@ -490,7 +494,7 @@ function GH:Refresh()
             local key=tonumber(self.db.options.tonightKey) or 6
             local lvl=self.GetPlusRewardLevel and self:GetPlusRewardLevel(key)
             self.listTitle:SetText("TONIGHT  |  +"..key.." KEYS"..(lvl and (" GIVE iLvl "..lvl) or "")..
-                " - NOT AN UPGRADE, RAISE MAX KEY")
+                ", TOO LOW")
         end
     end
     if isSettings then
@@ -588,6 +592,15 @@ function GH:PreviewClassScene(class)
     if self.UpdateCharacterBackground then self:UpdateCharacterBackground() end
     if self.Refresh then self:Refresh() end
 end
+function GH:PlayerSpecName()
+    local spec=GetSpecialization and GetSpecialization()
+    return spec and GetSpecializationInfo and select(2,GetSpecializationInfo(spec)) or ""
+end
+-- Used only when the full name doesn't fit its button (the tooltip has it).
+local SHORT_SPEC={[253]="Beast",[254]="Marks",[66]="Prot",[70]="Ret",[73]="Prot",
+    [259]="Assassin",[256]="Disc",[264]="Resto",[105]="Resto",[262]="Elem",[263]="Enhance",
+    [265]="Afflict",[266]="Demo",[267]="Destro",[268]="Brew",[269]="Wind",[270]="Mist",
+    [104]="Guard",[581]="Veng",[1480]="Devour",[1467]="Devast",[1468]="Preserve",[1473]="Augment"}
 function GH:RefreshSpecButtons()
     if not self.specButtons then return end
     local playerClass=UnitClass and select(2,UnitClass("player")) or nil
@@ -610,6 +623,8 @@ function GH:RefreshSpecButtons()
             b.specID=id;b.specName=name or ("Spec "..id)
             b.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
             b.label:SetText(b.specName)
+            local wide=b.label.GetUnboundedStringWidth and b.label:GetUnboundedStringWidth() or b.label:GetStringWidth()
+            if SHORT_SPEC[id] and (self.SafeNumber(wide) or 0)>w-4 then b.label:SetText(SHORT_SPEC[id]) end
             local chosen=(id==shown)
             backdrop(b,chosen and {0.15,0.115,0.032,0.98} or T.dark,chosen and T.gold or T.border)
             b:Show()
@@ -706,7 +721,7 @@ function GH:CreateUI()
     self.supportNewBadge=newBadge
     self:UpdateSupportNewBadge()
     self.closeButton=button(f,"X",1512,-29,44,43,function() NAV.frame:Hide() end,{0.38,0.025,0.040,1})
-    self.navigatorBack=button(f,"BACK TO NAVIGATOR",1290,-68,264,21,function()
+    self.navigatorBack=button(f,"BACK TO NAVIGATOR",1290,-74,264,18,function()
         NAV:Select(NAV.lastNonGearTab or "Mounts")
     end)
     self.navigatorBack.text:SetFontObject(GameFontNormalSmall)
@@ -889,7 +904,9 @@ function GH:CreateUI()
     d.guideButton=button(dframe,"OPEN ADVENTURE GUIDE",11,-479,343,27,function() GH:OpenGuide(GH.selected or GH.featuredUpgrade) end)
     d.goalButton=button(dframe,"TRACK AS GOAL",11,-511,164,29,function() GH:SetGoal(GH.selected or GH.featuredUpgrade) end)
     d.pinButton=button(dframe,"SAVE ENTRANCE",187,-511,167,29,function() GH:SavePlayerPin(GH.selected or GH.featuredUpgrade) end)
-    d.mapHelp=label(dframe,"Map pins use verified sources. Mark Here saves a manual location.",13,-544,"normal",T.grey,339)
+    d.mapHelp=label(dframe,"Pins use verified entrances or nearby bosses.",13,-544,"normal",T.grey,339)
+    d.mapHelp:SetFontObject(GameFontNormalSmall);d.mapHelp:SetJustifyH("LEFT")
+    d.mapHelp:SetTextColor(unpack(T.grey))
     d.mapHelp:SetWordWrap(false)
 
     -- Character's live 3D model, sidebar preview and equipment column.
@@ -954,8 +971,11 @@ function GH:CreateUI()
         GH.previewClass=nil;GH.slot=0;GH.tab="Upgrades";GH:Refresh()
     end)
     label(tool,"SCAN STATUS",409,-7,"normal",T.gold,92)
-    self.footer=label(tool,"Ready to scan",505,-7,"normal",{0.87,0.93,1.0,1},395)
-    self.footer:SetWordWrap(false)
+    self.footer=label(tool,"Ready to scan",505,-5,"normal",{0.87,0.93,1.0,1},395)
+    self.footer:SetFontObject(GameFontNormalSmall);self.footer:SetJustifyH("LEFT");self.footer:SetJustifyV("TOP")
+    self.footer:SetTextColor(0.87,0.93,1.0,1)
+    self.footer:SetWordWrap(true)
+    if self.footer.SetMaxLines then self.footer:SetMaxLines(2) end
     -- complete status available on hover, not hidden behind PlayerModel
     tool:EnableMouse(true)
     tool:SetScript("OnEnter",function()
@@ -994,7 +1014,7 @@ function GH:CreateUI()
                 GameTooltip:AddLine("Your character and equipment remain unchanged",0.8,0.9,1)
                 GameTooltip:Show()
             end)
-            card:SetScript("OnLeave",function() GameTooltip:Hide();GH:RefreshClassStage(select(2,UnitClass("player")),"",GH:GetCharacterLevel()) end)
+            card:SetScript("OnLeave",function() GameTooltip:Hide();GH:RefreshClassStage(select(2,UnitClass("player")),GH:PlayerSpecName(),GH:GetCharacterLevel()) end)
             table.insert(self.showcaseCards,{frame=card,picture=picture,class=class})
         end
     end

@@ -194,19 +194,20 @@ local SPEC_CLASS = {
     -- EVOKER
     [1467]="EVOKER",[1468]="EVOKER",[1473]="EVOKER",
 }
+-- Same specs the class list on the left names for each class.
 local CLASS_DEFAULT_SPEC = {
-    WARRIOR=71,
-    PALADIN=70,
-    HUNTER=254,
+    WARRIOR=72,
+    PALADIN=65,
+    HUNTER=253,
     ROGUE=260,
     PRIEST=258,
     DEATHKNIGHT=251,
-    SHAMAN=262,
-    MAGE=62,
+    SHAMAN=263,
+    MAGE=63,
     WARLOCK=266,
     MONK=269,
     DRUID=102,
-    DEMONHUNTER=577,
+    DEMONHUNTER=581,
     EVOKER=1467,
 }
 local RACE_FALLBACK = {
@@ -483,7 +484,7 @@ function GH:CreateCharacterPanel(main)
         b.classKey=entry[1];b.specLabel=entry[3]
         b:SetScript("OnClick",function() GH:PreviewClassScene(entry[1]) end)
         b:SetScript("OnEnter",function() GameTooltip:SetOwner(b,"ANCHOR_RIGHT");GameTooltip:SetText("Preview "..entry[2].." background");GameTooltip:AddLine("Your live player and equipment stay unchanged.",1,1,1);GameTooltip:Show() end)
-        b:SetScript("OnLeave",function() GameTooltip:Hide();GH:RefreshClassStage(select(2,UnitClass("player")),"",GH:GetCharacterLevel()) end)
+        b:SetScript("OnLeave",function() GameTooltip:Hide();GH:RefreshClassStage(select(2,UnitClass("player")),GH:PlayerSpecName(),GH:GetCharacterLevel()) end)
         self.classPreviewButtons[#self.classPreviewButtons+1]=b
     end
     -- Large scenic rotating live player model, just like the approved render.

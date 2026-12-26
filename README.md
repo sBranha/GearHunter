@@ -1,8 +1,8 @@
 # Gear Hunter Navigator
 
-**Current public addon: Gear Hunter Navigator v0.5.7**, a single World of Warcraft Retail addon combining the original Gear Hunter equipment tools, known MapHub discoveries, and Navigator’s guides.
+**Current public addon: Gear Hunter Navigator v0.6.1**, a single World of Warcraft Retail addon combining the original Gear Hunter equipment tools, known MapHub discoveries, and Navigator’s guides.
 
-**[Download Gear Hunter Navigator v0.5.7](https://github.com/sBranha/GearHunter/releases/download/navigator-v0.5.7/GearHunterNavigator-v0.5.7.zip)** · [Release notes](https://github.com/sBranha/GearHunter/releases/tag/navigator-v0.5.7) · [Official website](https://gearhunter.net/)
+**[Download Gear Hunter Navigator v0.6.1](https://github.com/sBranha/GearHunter/releases/download/navigator-v0.6.1/GearHunterNavigator-v0.6.1.zip)** · [Release notes](https://github.com/sBranha/GearHunter/releases/tag/navigator-v0.6.1) · [Official website](https://gearhunter.net/)
 
 ## Included features
 
@@ -21,7 +21,7 @@
 
 This repository contains `GearHunterNavigator/` and an automated `publish-navigator.yml` GitHub Actions workflow. Releases use the tag scheme `navigator-vX.Y.Z`, include the complete one-folder ZIP, and generate a SHA-256 checksum. The release build reuses the Gear Hunter artwork already in this repository's history and generates optimized WoW BLP textures. Earlier releases (for example v0.4.7) was built by [GitHub Actions](https://github.com/sBranha/GearHunter/actions).
 
-**Website update package:** [GearHunter.net v2.0.39 updater ZIP for Navigator v0.5.7](https://github.com/sBranha/GearHunter/raw/refs/heads/main/website-updates/GearHunter-Website-UPDATE-v2.0.39-NAVIGATOR-0.5.7.zip). It is for the GearHunter.net admin Website Updater and is separate from the WoW addon ZIP. The site update must be installed on DreamHost before its public pages change.
+**Website update packages** are in `website-updates/`. It is for the GearHunter.net admin Website Updater and is separate from the WoW addon ZIP. The site update must be installed on DreamHost before its public pages change.
 
 ## Archived standalone addons
 

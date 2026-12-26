@@ -1,3 +1,11 @@
+# Gear Hunter Navigator v0.6.1
+
+- Transmog page: fixed the game freezing when the page loads. Item names now load in the background and the list updates once instead of once per item.
+- Class previews: the background you see now matches the spec named in the class list (Warrior, Paladin, Hunter, Shaman, Mage and Demon Hunter were different).
+- Mythic+ upgrades: the item tooltip now says what item level the item drops at from that chest, since WoW's own tooltip shows the base version.
+- Your own spec name no longer disappears from the class list after you move the mouse over a class.
+- Cleaner layout: Back to Navigator no longer touches the buttons above it, the version shows once, and long text fits (spec buttons, scan status, map note and the Tonight title).
+
 # Gear Hunter Navigator v0.6.0
 
 - Top talent builds: switch to a spec with talent points left and a box offers the top Raid, Mythic+ or Delves build (Icy Veins, patch 12.1.7). One click sets it, spends any leftover points (like the apex talent) and applies it. Specs without a saved build use Blizzard's recommended build. /ghtalents, or the Top Talent Build button on the talent window (N).
