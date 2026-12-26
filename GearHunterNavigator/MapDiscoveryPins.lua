@@ -31,6 +31,11 @@ end
 -- (that assertion was the MAP_PINS error in Diagnostics). Pins use
 -- OnMouseEnter/OnMouseLeave through the canvas instead.
 function GHNDiscoveryPinMixin:DisableInheritedMotionScriptsWarning() return true end
+-- Blizzard's versions call SetPassThroughButtons / SetPropagateMouseClicks,
+-- which addons may not use in combat ("action blocked" when opening the map in
+-- a fight). These pins use both mouse buttons themselves, so skip them.
+function GHNDiscoveryPinMixin:CheckMouseButtonPassthrough() end
+function GHNDiscoveryPinMixin:UpdateMousePropagation() end
 -- Keep pins a constant on-screen size whatever the map zoom. The canvas calls
 -- this on zoom; Blizzard's version leaves unscaled pins at ~1/4 size here.
 function GHNDiscoveryPinMixin:ApplyCurrentScale()

@@ -1096,7 +1096,7 @@ function GHN:RefreshDiscoveries()
   self.discoveryInfo:SetText(self.discoverySelected and
     ((self.discoverySelected.name or "Discovery").." | Source: "..(self.discoverySelected.source or "Our MapHub records")..". These are known locations, not live spawns.") or
     (#all==0 and "No bundled records for this map. This does not mean the zone contains no rares or treasures." or
-     "Select a location to see its map marker and create a waypoint. Mark visited manually; unverified completion remains unknown."))
+     "Select a location to see its marker and set a waypoint."))
   self.discoveryMarkButton:SetLabel(self.discoverySelected and (self:DiscoveryVisited(self.discoverySelected) and "UNMARK VISITED" or "MARK VISITED") or "MARK VISITED")
   self.mapTitle:SetText(name.."  |  Discovery Map")
   self.mapLocation:SetText(self.discoverySelected and (self.discoverySelected.name.." ("..string.format("%.1f, %.1f",self.discoverySelected.x,self.discoverySelected.y)..")") or

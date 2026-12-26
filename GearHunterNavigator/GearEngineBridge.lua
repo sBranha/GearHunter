@@ -83,9 +83,18 @@ function NAV:OpenFullGearHunter(section)
 end
 
 -- The existing self-contained MapHub data and world-map pins remain intact.
+-- Opens Blizzard's world map (which shows the pins) on the zone you're in and
+-- brings Navigator back when the map closes.
 function NAV:OpenFullMapHub()
-  if self.Select then self:Select("Map") end
-  return true,"Navigator's integrated rare and treasure map opened"
+  if InCombatLockdown and InCombatLockdown() then return false,"The map is unavailable from here in combat. Press M instead." end
+  local id=self.CurrentDiscoveryMapID and self:CurrentDiscoveryMapID() or nil
+  if C_Map and C_Map.OpenWorldMap then pcall(C_Map.OpenWorldMap,id) end
+  if not (WorldMapFrame and WorldMapFrame:IsShown()) and ToggleWorldMap then pcall(ToggleWorldMap) end
+  if not (WorldMapFrame and WorldMapFrame:IsShown()) then
+    return false,"The world map did not open. Press M to open it."
+  end
+  self:StepAsideFor(WorldMapFrame)
+  return true,"World map opened with Navigator's pins"
 end
 function NAV:SyncMapHubVisited(r)
   if r then self:ToggleDiscoveryVisited(r) end

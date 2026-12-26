@@ -278,15 +278,24 @@ function GHN:EvaluateExternalLoot(link)
   for _,slot in ipairs(EQUIP) do
     if slot[3][loc] then
       local worn=SafeCall(GetInventoryItemLink,"player",slot[1])
-      local wornLevel=worn and ItemLevel(worn) or 0
-      if worn and not wornLevel then
+      local wornLevel=worn and ItemLevel(worn)
+      -- Right after login the worn item may not be readable yet. That is not an
+      -- empty slot, and its level can read low, so wait instead of comparing.
+      local wornID=SafeCall(GetInventoryItemID,"player",slot[1])
+      if type(wornID)=="number" then
+        if not worn or (C_Item and C_Item.IsItemDataCachedByID and SafeCall(C_Item.IsItemDataCachedByID,wornID)==false) then
+          wornLevel=nil
+        end
+      elseif not worn then wornLevel=0 end
+      if not wornLevel then
         missingWorn=true
       elseif level>wornLevel and (not oldLevel or wornLevel<oldLevel) then
         selected=slot;oldLevel=wornLevel;oldLink=worn
       end
     end
   end
-  if not selected then return nil,missingWorn and "uncached-equipped" or "notHigher" end
+  if missingWorn then return nil,"uncached-equipped" end
+  if not selected then return nil,"notHigher" end
   return {link=link,name=link:match("%[(.-)%]") or "Journal loot",ilvl=level,
     oldIlvl=oldLevel,delta=level-oldLevel,oldLink=oldLink,slotName=selected[2],slotID=selected[1],
     requiredLevel=required,levelGroup=levelGroup,

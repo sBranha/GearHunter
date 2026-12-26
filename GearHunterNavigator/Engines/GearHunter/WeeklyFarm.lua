@@ -304,10 +304,10 @@ function GH:CreateWeeklyFarmPanel(parent)
         ui.targets[#ui.targets+1]=r
     end
     ui.targetsMore=label(right,"",14,-346,725,false,orange)
-    button(p,"BACK TO HUNT LIST",16,-536,190,32,function() GH:ShowTab("Hunt List") end)
-    button(p,"FARM ROUTE",214,-536,172,32,function() GH:ShowTab("Farm Route") end)
-    button(p,"ALT TRACKER",394,-536,180,32,function() GH:ShowTab("Alt Tracker") end)
-    ui.entrance=button(p,"SHOW SOURCE ENTRANCE",948,-536,280,32,function()
+    button(p,"BACK TO HUNT LIST",16,-530,190,24,function() GH:ShowTab("Hunt List") end)
+    button(p,"FARM ROUTE",214,-530,172,24,function() GH:ShowTab("Farm Route") end)
+    button(p,"ALT TRACKER",394,-530,180,24,function() GH:ShowTab("Alt Tracker") end)
+    ui.entrance=button(p,"SHOW SOURCE ENTRANCE",948,-530,280,24,function()
         local selected
         for _,v in ipairs(GH.weeklyFarmSaves or {}) do
             if v.key==GH.weeklyFarmSelectedKey then selected=v;break end
@@ -315,7 +315,7 @@ function GH:CreateWeeklyFarmPanel(parent)
         local rec=selected and sourceForMap(GH,selected)
         if rec then GH:GoToRecord(rec,"entrance") end
     end)
-    ui.guide=button(p,"OPEN ADVENTURE GUIDE",1238,-536,288,32,function()
+    ui.guide=button(p,"OPEN ADVENTURE GUIDE",1238,-530,288,24,function()
         local selected
         for _,v in ipairs(GH.weeklyFarmSaves or {}) do
             if v.key==GH.weeklyFarmSelectedKey then selected=v;break end

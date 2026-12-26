@@ -74,22 +74,26 @@ local function RequestItem(job, itemID)
     job.requests=job.requests+1
   end
 end
+-- Only the Encounter Journal's own link carries the chosen difficulty. The plain
+-- item link (GetItemInfo by ID) is a low base version: comparing that made real
+-- upgrades look "lower/equal", so it is never used here.
 local function MakeLink(record)
-  if type(record.link)=="string" and record.link~="" then return record.link end
-  local id=record.itemID
-  local _,cachedLink
-  if C_Item and type(C_Item.GetItemInfo)=="function" then
-    _,cachedLink=Call(C_Item.GetItemInfo,id)
+  if type(record.link)~="string" or not record.link:find("item:",1,true) then return nil end
+  return record.link
+end
+-- WoW can also report a low placeholder level until the item has loaded.
+local function IsLoaded(itemID)
+  if C_Item and type(C_Item.IsItemDataCachedByID)=="function" then
+    return Call(C_Item.IsItemDataCachedByID,itemID)~=false
   end
-  if type(cachedLink)~="string" and type(GetItemInfo)=="function" then
-    _,cachedLink=Call(GetItemInfo,id)
-  end
-  return type(cachedLink)=="string" and cachedLink or nil
+  return true
 end
 local function EvaluateRecord(job,record)
   local link=MakeLink(record)
   local candidate,reason
-  if link and type(GHN.EvaluateExternalLoot)=="function" then
+  if link and not IsLoaded(record.itemID) then
+    reason="uncached-level"
+  elseif link and type(GHN.EvaluateExternalLoot)=="function" then
     candidate,reason=GHN:EvaluateExternalLoot(link)
   else
     reason="uncached-link"
@@ -156,13 +160,16 @@ local function CountUnknownReasons(job)
   job.unknownReasons=reasons
   job.unknown=#job.pending+(job.missingJournal or 0)
 end
-local function RequestWornEquipment(job)
+local function RequestWornEquipment(job,again)
   -- Needed if a journal candidate loaded but its equipped comparison slot
   -- was uncached. Requesting only the dungeon drop wouldn't resolve it.
   if type(GetInventoryItemID)~="function" then return end
   for _,slot in ipairs({1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17}) do
     local id=Call(GetInventoryItemID,"player",slot)
-    if type(id)=="number" then RequestItem(job,id) end
+    if type(id)=="number" then
+      if again then job.requested[id]=nil end
+      RequestItem(job,id)
+    end
   end
 end
 local function Finish(job)
@@ -195,17 +202,45 @@ local function Finish(job)
   end
   RefreshProgress(job)
 end
+local ScanNext
+local function RecordKey(info,drop)
+  return tostring(info.id)..":"..tostring(drop.itemID)..":"..tostring(drop.encounterID or 0)
+end
+-- Re-open the sources whose drops had no link yet. Returns true if started.
+local function RereadSources(job)
+  if job.rereads>=6 then return false end
+  local need,list={},{}
+  for _,record in ipairs(job.pending) do
+    if not MakeLink(record) then need[record.instanceID]=true end
+  end
+  for _,info in ipairs(job.instances) do
+    if need[info.id] or (info.missing or 0)>0 then
+      info.prepared=nil;info.reread=true
+      list[#list+1]=info
+    end
+  end
+  if #list==0 then return false end
+  job.rereads=job.rereads+1
+  job.rereadList=list;job.rereadIndex=1
+  job.sourcesFinished=false
+  ScanNext(job)
+  return true
+end
 local function RetryPending(job)
   if GHN.journalJob~=job or not job.sourcesFinished then return end
-  local remaining={}
+  local remaining,wornMissing={},false
   for _,record in ipairs(job.pending) do
     local handled,reason=EvaluateRecord(job,record)
+    if reason=="uncached-equipped" then wornMissing=true end
     if not handled then
       record.missingReason=reason
       remaining[#remaining+1]=record
+      -- WoW can drop a request or unload an item again; ask once more now and then.
+      if job.retryRounds%3==2 then job.requested[record.itemID]=nil;RequestItem(job,record.itemID) end
     end
   end
   job.pending=remaining
+  if wornMissing then RequestWornEquipment(job,job.retryRounds%3==2) end
   CountUnknownReasons(job)
 end
 local function ScheduleRetry(job,delay)
@@ -217,7 +252,7 @@ local function ScheduleRetry(job,delay)
     job.retryScheduled=false
     RetryPending(job)
     RefreshProgress(job)
-    if #job.pending==0 then
+    if #job.pending==0 and not (job.missingJournal>0 and job.rereads<6) then
       Finish(job)
       return
     end
@@ -226,6 +261,7 @@ local function ScheduleRetry(job,delay)
       Finish(job) -- bounded wait: some item IDs will never resolve.
       return
     end
+    if RereadSources(job) then return end
     job.status=string.format("Waiting for WoW item data: %d unresolved of %d drops (%d requests, retry %d/16).",
       #job.pending,job.lootRead,job.requests,job.retryRounds)
     ScheduleRetry(job,0.75)
@@ -239,13 +275,20 @@ function GHN:JournalItemDataLoaded(itemID,success)
   if itemID and not job.requested[itemID] then return end
   ScheduleRetry(job,0.10)
 end
-local function ScanNext(job)
+function ScanNext(job)
   if GHN.journalJob~=job then return end
-  local info=job.instances[job.index]
+  local rereading=job.rereadList~=nil
+  local info
+  if rereading then
+    info=job.rereadList[job.rereadIndex]
+    if not info then job.rereadList=nil end
+  else
+    info=job.instances[job.index]
+  end
   if not info then
     job.sourcesFinished=true
     CountUnknownReasons(job)
-    if #job.pending>0 then
+    if #job.pending>0 or (job.missingJournal>0 and job.rereads<6) then
       job.status=string.format("Read %d sources and %d drops. Loading %d missing item records (%d requests sent)...",
         job.instancesScanned,job.lootRead,#job.pending,job.requests)
       RefreshProgress(job)
@@ -289,12 +332,21 @@ local function ScanNext(job)
     C_Timer.After(.35,function()ScanNext(job)end)
     return
   end
-  job.index=job.index+1
-  job.instancesScanned=job.instancesScanned+1
-  if n==0 then job.emptySources=job.emptySources+1 end
+  if rereading then
+    job.rereadIndex=job.rereadIndex+1
+  else
+    job.index=job.index+1
+    job.instancesScanned=job.instancesScanned+1
+    if n==0 then job.emptySources=job.emptySources+1 end
+  end
+  local missing=0
   for i=1,n do
     local drop=LootAt(i)
-    if drop and type(drop.itemID)=="number" then
+    local known=drop and type(drop.itemID)=="number" and job.known[RecordKey(info,drop)]
+    if known then
+      -- Already counted; a re-read only fills in the link that was missing.
+      if not MakeLink(known) then known.link=type(drop.link)=="string" and drop.link or drop.itemLink end
+    elseif drop and type(drop.itemID)=="number" then
       job.lootRead=job.lootRead+1
       local record={itemID=drop.itemID,
         link=type(drop.link)=="string" and drop.link or drop.itemLink,
@@ -303,6 +355,7 @@ local function ScanNext(job)
         instanceID=info.id,instanceName=info.name,
         dungeonAreaMapID=info.dungeonAreaMapID, difficulty=info.difficulty,
         kind=info.raid and "Raid" or "Dungeon"}
+      job.known[RecordKey(info,drop)]=record
       local handled,reason=EvaluateRecord(job,record)
       if not handled then
         record.missingReason=reason
@@ -313,9 +366,11 @@ local function ScanNext(job)
     else
       -- EJ_LOOT_DATA_RECIEVED may later populate this journal slot, but the
       -- item has no ID to request safely. Report it as unknown.
-      job.missingJournal=job.missingJournal+1
+      missing=missing+1
     end
   end
+  job.missingJournal=math.max(0,job.missingJournal-(info.missing or 0))+missing
+  info.missing=missing
   CountUnknownReasons(job)
   RefreshProgress(job)
   if C_Timer and type(C_Timer.After)=="function" then
@@ -515,6 +570,7 @@ function GHN:ScanJournalUpgrades()
     tooHighLevel=0,equipNow=0,comingSoon=0,
     requested={},requests=0,pending={},missingJournal=0,retryRounds=0,
     retryScheduled=false,sourcesFinished=false,failedSources=0,
+    known={},rereads=0,
     resultKeys={},difficultyFallbacks=0,
     difficultyMode=self.gearJournalDifficultyMode or "Mythic"}
   self.journalScan=job

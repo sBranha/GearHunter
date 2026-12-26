@@ -8,6 +8,19 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.6.3",title="No more freezes, and upgrades that show up",items={
+        "Gear page: dungeon and raid upgrades now show right after you log in or reload. Before, it could say 0 upgrades until you scanned again.",
+        "Transmog and Achievements load in the background with a progress count instead of freezing the game.",
+        "Gear Search no longer lags while you type.",
+        "The world map no longer causes a blocked-action warning in combat because of Navigator's pins.",
+        "Mythic+ item tooltips say what item level the item drops at from that chest.",
+        "Class previews show the background for the spec named in the class list."},
+        how="Open /ghnav > Gear for upgrades, /gh > Transmog for missing looks, and /ghnav > Achievements. The first load of Transmog or Achievements takes a few seconds; you can keep playing."},
+    {version="0.6.0",title="Talents, buttons, This Week and Professions",items={
+        "Top talent builds: one click sets the top Raid, Mythic+ or Delves build (/ghtalents).",
+        "Rotation buttons: one click lays out your bar for your spec (/ghbars, /ghbars undo).",
+        "One-click spec swap (/ghswap), bag upgrade alerts (/ghbag), This Week window (/ghweek) and Professions helper (/ghprof)."},
+        how="Press N for the talent window; the buttons are on it. Or type the commands."},
     {version="0.5.6",title="Reliability fixes",items={
         "Fixed causes of a blank Navigator window: the window now stays hidden while it is built, a failed refresh no longer stops later refreshes, and a Gear Hunter page that fails to load no longer hides Navigator.",
         "Achievement tracking uses WoW's current tracking system; achievement series and Parent > Child categories are listed; progress updates no longer rescan every achievement.",
@@ -115,7 +128,7 @@ local BODY={
     HOME=table.concat({
         "WELCOME TO GEAR HUNTER SUPPORT", "", 
         "This help window stays separate from the main Gear Hunter screen. Choose any topic on the left to view instructions without losing your place.","",
-        "NEW IN THIS VERSION", "v0.5.6: reliability fixes for the Navigator window, achievements, map pins and gear refreshes. See WHAT'S NEW.","",
+        "NEW IN THIS VERSION", "v"..GH.supportReleases[1].version..": "..GH.supportReleases[1].title..". See WHAT'S NEW.","",
         "START HERE", "1. Click QUICK START for your first gear scan.","2. Click WHAT'S NEW to see exactly what was added and how to use it.",
         "3. Click FEATURE GUIDES for all of Gear Hunter's major tools.",
         "4. If an item or map source is missing, check TROUBLESHOOT.","",

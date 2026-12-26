@@ -1,3 +1,12 @@
+# Gear Hunter Navigator v0.6.3
+
+- Gear page: dungeon and raid upgrades now show right after you log in or reload. Before, it could compare the low base version of each item and say there were no upgrades.
+- Achievements page: fixed the game freezing the first time you open it. Achievements load in the background with a progress count, and earned dates show the right year.
+- Gear Search: typing no longer lags.
+- Map page: Open Full World Map now opens the map.
+- World map: Navigator's pins no longer cause a blocked-action warning in combat.
+- Help window: What's New is up to date, and the bottom buttons on Farm Route and Weekly Lockouts fit the page.
+
 # Gear Hunter Navigator v0.6.2
 
 - Transmog page: item names load within a few seconds again. In v0.6.1 many showed as "Appearance #1234". Still no freezing.

@@ -59,11 +59,12 @@ local function completedSafely(id,reported)
   end
   return false
 end
-local function scan()
-  local entries,seen={},{}
-  if type(GetCategoryList)~="function" or type(GetCategoryNumAchievements)~="function" then return entries,false end
+-- Reading every achievement at once froze the game for many seconds, so this
+-- returns a job that reads a few milliseconds' worth per frame.
+local function newScan()
+  if type(GetCategoryList)~="function" or type(GetCategoryNumAchievements)~="function" then return nil end
   local ok,categories=pcall(GetCategoryList)
-  if not ok or type(categories)~="table" then return entries,false end
+  if not ok or type(categories)~="table" then return nil end
   -- Child category names repeat under different parents (for example
   -- "Eastern Kingdoms" under both Quests and Exploration), so label each
   -- category as "Parent > Child".
@@ -74,30 +75,41 @@ local function scan()
       if okName and type(categoryName)=="string" then titles[category]=categoryName;parents[category]=parentID end
     end
   end
-  for _,category in ipairs(categories) do
-    local name=titles[category] or tostring(category)
-    local parent=parents[category]
-    if type(parent)=="number" and parent>0 and titles[parent] then name=titles[parent].." > "..name end
-    -- includeAll=true also lists earlier/later steps of achievement series,
-    -- which the default count leaves out.
-    local okCount,count=pcall(GetCategoryNumAchievements,category,true)
-    count=okCount and tonumber(count) or 0
-    for index=1,count do
-      local okEntry,id=pcall(GetAchievementInfo,category,index)
-      if okEntry and type(id)=="number" and not seen[id] then
+  return {categories=categories,titles=titles,parents=parents,entries={},seen={},cat=0,index=0,count=0}
+end
+local function clock() return debugprofilestop and debugprofilestop() or 0 end
+-- Returns true when the whole list has been read.
+local function stepScan(job)
+  local started,limited=clock(),debugprofilestop~=nil
+  local entries,seen=job.entries,job.seen
+  for _=1,limited and 2000 or 40 do
+    if job.index>=job.count then
+      job.cat=job.cat+1;job.index=0
+      local category=job.categories[job.cat]
+      if not category then return true end
+      local name=job.titles[category] or tostring(category)
+      local parent=job.parents[category]
+      if type(parent)=="number" and parent>0 and job.titles[parent] then name=job.titles[parent].." > "..name end
+      job.name=name
+      -- includeAll=true also lists earlier/later steps of achievement series,
+      -- which the default count leaves out.
+      local okCount,count=pcall(GetCategoryNumAchievements,category,true)
+      job.count=okCount and tonumber(count) or 0
+    else
+      job.index=job.index+1
+      local ok,id,title,points,completed,month,day,year,description,_,icon=pcall(GetAchievementInfo,job.categories[job.cat],job.index)
+      if ok and type(id)=="number" and not seen[id] then
         seen[id]=true
-        local okDetail,aid,title,points,completed,month,day,year,description,flags,icon=pcall(GetAchievementInfo,id)
-        if not okDetail then aid=nil end
-        if aid and title and title~="" then
-          entries[#entries+1]={id=id,name=title,points=points or 0,done=completedSafely(id,completed),
-            date=(completed and month and day and year) and string.format("%02d/%02d/%04d",month,day,year) or nil,
-            description=description or "",category=name or "Achievements",icon=icon}
+        if title and title~="" then
+          entries[#entries+1]={id=id,name=title,sortName=title:lower(),points=points or 0,done=completedSafely(id,completed),
+            date=(completed and month and day and year) and string.format("%02d/%02d/%04d",month,day,year<100 and year+2000 or year) or nil,
+            description=description or "",category=job.name,icon=icon}
         end
       end
     end
+    if limited and clock()-started>6 then return false end
   end
-  table.sort(entries,function(a,b)return a.name:lower()<b.name:lower() end)
-  return entries,true
+  return false
 end
 function GHN:CreateAchievementsPage()
   local parent=self.pages and self.pages["Achievements"]
@@ -184,8 +196,17 @@ function GHN:CreateAchievementsPage()
   for _,eventName in ipairs({"ACHIEVEMENT_EARNED","CRITERIA_UPDATE","PLAYER_ENTERING_WORLD","CONTENT_TRACKING_UPDATE","TRACKED_ACHIEVEMENT_LIST_CHANGED"}) do
     pcall(listener.RegisterEvent,listener,eventName)
   end
-  listener:SetScript("OnEvent",function(_,eventName)
-    if eventName=="ACHIEVEMENT_EARNED" or eventName=="PLAYER_ENTERING_WORLD" then view.records=nil end
+  listener:SetScript("OnEvent",function(_,eventName,achievementID)
+    -- A new achievement only changes its own row; no need to read them all again.
+    if eventName=="ACHIEVEMENT_EARNED" and view.records then
+      for _,r in ipairs(view.records) do
+        if r.id==achievementID then
+          r.done=true
+          if date then r.date=date("%m/%d/%Y") end
+          break
+        end
+      end
+    end
     if view.refreshPending then return end
     view.refreshPending=true
     local function run()
@@ -197,29 +218,61 @@ function GHN:CreateAchievementsPage()
     if C_Timer and C_Timer.After then C_Timer.After(1,run) else run() end
   end)
   view.eventListener=listener
+  -- Runs only while this page is open; it carries on where it left off.
+  local loader=CreateFrame("Frame",nil,p)
+  local shown=0
+  loader:SetScript("OnUpdate",function(_,elapsed)
+    local job=view.job
+    if not job then return end
+    local ok,done=pcall(stepScan,job)
+    if not ok then GHN:Log("ACHIEVEMENTS","Reading achievements failed: "..tostring(done)) end
+    if done or not ok then
+      view.job=nil
+      GHN:FinishAchievementScan(job.entries)
+      return
+    end
+    shown=shown+elapsed
+    if shown>0.2 then
+      shown=0
+      view.summary:SetText(string.format("Loading achievements... %d%%  (%d so far)",math.floor(job.cat/math.max(1,#job.categories)*100),#job.entries))
+    end
+  end)
+end
+function GHN:FinishAchievementScan(records)
+  local view=self.achievementView
+  table.sort(records,function(a,b)
+    if a.sortName~=b.sortName then return a.sortName<b.sortName end
+    return a.id<b.id
+  end)
+  view.records=records;view.available=true
+  local categories,seenCategories={},{}
+  for _,r in ipairs(records) do
+    if r.category and not seenCategories[r.category] then seenCategories[r.category]=true;categories[#categories+1]=r.category end
+  end
+  table.sort(categories,function(a,b) return a:lower()<b:lower() end)
+  table.insert(categories,1,"All")
+  view.categories=categories
+  -- Point the selection at the freshly read record so its status is current.
+  if view.selected then
+    for _,r in ipairs(records) do
+      if r.id==view.selected.id then view.selected=r;break end
+    end
+  end
+  self:RefreshAchievements()
 end
 function GHN:RefreshAchievements()
   local view=self.achievementView
   if not view then return end
   if not view.records then
-    local ok,records,available=pcall(scan)
-    view.records=ok and records or {}
-    view.available=ok and available
-    local categories,seenCategories={"All"},{}
-    for _,r in ipairs(view.records) do
-      if r.category and not seenCategories[r.category] then seenCategories[r.category]=true;categories[#categories+1]=r.category end
+    if view.job then return end
+    view.job=newScan()
+    if view.job then
+      view.summary:SetText("Loading achievements...")
+      view.notice:SetText("The first time takes a few seconds. You can keep playing.")
+      for _,b in ipairs(view.rows) do b.record=nil;b:Hide() end
+      return
     end
-    table.sort(categories,function(a,b)
-      if a=="All" then return true elseif b=="All" then return false end
-      return a:lower()<b:lower()
-    end)
-    view.categories=categories
-    -- Point the selection at the freshly scanned record so its status is current.
-    if view.selected then
-      for _,r in ipairs(view.records) do
-        if r.id==view.selected.id then view.selected=r;break end
-      end
-    end
+    view.records={};view.available=false
   end
   local query=(view.search:GetText() or ""):lower():match("^%s*(.-)%s*$")
   local earned,results=0,{}
@@ -227,7 +280,7 @@ function GHN:RefreshAchievements()
     if r.done then earned=earned+1 end
     if (view.filter=="All" or (view.filter=="Earned")==r.done) and
        (view.category=="All" or view.category==r.category) and
-       (query=="" or r.name:lower():find(query,1,true) or tostring(r.id):find(query,1,true)) then
+       (query=="" or r.sortName:find(query,1,true) or tostring(r.id):find(query,1,true)) then
       results[#results+1]=r
     end
   end

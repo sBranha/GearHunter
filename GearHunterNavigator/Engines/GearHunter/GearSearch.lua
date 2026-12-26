@@ -502,12 +502,21 @@ function GH:CreateGearSearchPanel(parent)
     search:SetText(self.gearSearchQuery or "")
     search:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
     search:SetScript("OnEnterPressed",function(self) self:ClearFocus();GH:RefreshGearSearch() end)
-    search:SetScript("OnTextChanged",function(self)
-        GH.gearSearchQuery=self:GetText() or ""
+    -- Searching thousands of saved items on every letter made typing lag, so
+    -- wait for a short pause in typing. Text set by the addon applies at once.
+    local typed=0
+    local function runSearch()
         if GH.CancelMapSearch then GH:CancelMapSearch() end
-        if ui.scroll then ui.scroll:SetVerticalScroll(0) end
         GH.selectedSearchRec=nil
+        if ui.scroll then ui.scroll:SetVerticalScroll(0) end
         GH:RefreshGearSearch()
+    end
+    search:SetScript("OnTextChanged",function(self,userInput)
+        GH.gearSearchQuery=self:GetText() or ""
+        typed=typed+1
+        if not userInput then runSearch();return end
+        local mine=typed
+        C_Timer.After(0.25,function() if mine==typed then runSearch() end end)
     end)
     ui.search=search
     button(p,"CLEAR",826,-78,110,32,function() search:SetText("");search:SetFocus() end)
