@@ -1,3 +1,11 @@
+# Gear Hunter Navigator v0.7.0
+
+- How many do I own? Hover over any item to see how many you have on every character: bags, bank, mail and worn, plus the Warband bank. Guild bank tabs you've opened are listed too.
+- Better gear on your other characters: Navigator tells you when another character (or the Warband bank) has a better piece for the one you're playing. It only counts gear you can still send over, not soulbound gear. /ghalts lists it, and hovering over the piece you're wearing shows it.
+- Log in to each character once, and open the bank and mailbox once on each, so Navigator can see what's there. /ghalts forget NAME removes a character you deleted.
+- Both can be turned off in /ghsettings.
+- Professions helper: knowledge points to spend are up to date after you spend them.
+
 # Gear Hunter Navigator v0.6.3
 
 - Gear page: dungeon and raid upgrades now show right after you log in or reload. Before, it could compare the low base version of each item and say there were no upgrades.

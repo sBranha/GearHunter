@@ -13,6 +13,9 @@ local OPTIONS = {
   {key = "alertSound", label = "Play a sound", tip = "The warning sound when a rare or treasure is spotted.", default = true},
   {key = "alertBanner", label = "Big text in the middle of the screen", tip = "The raid-warning style message.", default = true},
   {key = "alertChat", label = "Messages in chat", tip = "Alert and map pin messages in the chat window.", default = true},
+  {head = "Your characters"},
+  {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},
+  {key = "altGear", label = "Tell me when another character has better gear for me", tip = "Only counts gear you could send over, not soulbound gear. /ghalts lists it.", default = true},
   {head = "Map"},
   {key = "discoveryHideVisited", label = "Hide treasures and rares I've already done", tip = "Same as the Hide Visited box on the world map.", default = false,
     set = function(v) if GHN.SetHideVisited then GHN:SetHideVisited(v) end end},
@@ -78,7 +81,7 @@ local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 note:SetPoint("TOPLEFT", 16, y - 14)
 note:SetWidth(560)
 note:SetJustifyH("LEFT")
-note:SetText("Chat commands still work too: /ghrare, /ghach, /ghdebris.")
+note:SetText("Chat commands still work too: /ghrare, /ghach, /ghdebris, /ghalts.")
 
 panel:SetScript("OnShow", function()
   for _, b in ipairs(boxes) do b.cb:SetChecked(GHN:AlertOption(b.o.key) and true or false) end
@@ -99,7 +102,7 @@ end
 local function showStandalone()
   if not panel.standalone then
     local f = CreateFrame("Frame", "GearHunterNavigatorSettings", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(620, 500)
+    f:SetSize(620, 590)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)

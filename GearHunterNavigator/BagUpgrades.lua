@@ -414,3 +414,359 @@ glow:SetScript("OnUpdate", function(_, el)
   local open = (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) or (ContainerFrame1 and ContainerFrame1:IsShown())
   if open then pcall(GHN.RefreshBagGlow, GHN) end
 end)
+
+-- ===================================================== all characters ==
+-- Remembers what every character on this account is carrying, so item
+-- tooltips can say how many you own and where, and Navigator can tell you when
+-- another character holds a better piece of gear you could send over.
+-- WoW only shows a character's things while you're logged in to it, and a bank,
+-- mailbox or guild bank only while it's open, so each is read when you visit it.
+do
+  local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local atBank, atMail = false, false
+
+  local function root()
+    if not GHN.db then return nil end
+    local r = GHN.db.altItems
+    if type(r) ~= "table" then r = {}; GHN.db.altItems = r end
+    r.chars, r.warband, r.guilds = r.chars or {}, r.warband or {}, r.guilds or {}
+    return r
+  end
+  local function myKey()
+    local name, realm = plain(call(UnitName, "player")), plain(call(GetRealmName))
+    if not name or not realm then return nil end
+    return name .. "-" .. realm, name, realm
+  end
+  local function me()
+    local r, key, name, realm = root(), myKey()
+    if not r or not key then return nil end
+    local c = r.chars[key]
+    if type(c) ~= "table" then c = {}; r.chars[key] = c end
+    c.name, c.realm = name, realm
+    c.class = plain(select(2, call(UnitClass, "player"))) or c.class
+    c.seen = time and time() or 0
+    return c, key
+  end
+
+  -- Can this piece still reach another character? Unbound gear can be mailed;
+  -- warbound gear can go through the Warband bank. Soulbound gear can't.
+  local function canSend(bag, slot, info)
+    if plain(info.isBound) == false then return true end
+    if C_Bank and C_Bank.IsItemAllowedInBankType and Enum and Enum.BankType and ItemLocation then
+      local ok, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
+      if ok and loc then return plain(call(C_Bank.IsItemAllowedInBankType, Enum.BankType.Account, loc)) == true end
+    end
+    return false
+  end
+  local function isGear(id)
+    local _, _, _, loc, _, classID = call(getInstant, id)
+    classID = plain(classID)
+    return (classID == 2 or classID == 4) and SLOTS[plain(loc) or ""] ~= nil
+  end
+  -- Reads containers into {items = {[itemID] = count}, gear = {links}}.
+  -- Returns nil when none of them can be read right now.
+  local function readBags(list)
+    local out, readable = {items = {}, gear = {}}, false
+    for _, bag in ipairs(list) do
+      local n = plain(call(C_Container.GetContainerNumSlots, bag)) or 0
+      if n > 0 then readable = true end
+      for slot = 1, n do
+        local info = call(C_Container.GetContainerItemInfo, bag, slot)
+        local id = type(info) == "table" and plain(info.itemID)
+        if id then
+          out.items[id] = (out.items[id] or 0) + (plain(info.stackCount) or 1)
+          local link = plain(info.hyperlink)
+          if link and isGear(id) and canSend(bag, slot, info) then out.gear[#out.gear + 1] = link end
+        end
+      end
+    end
+    return readable and out or nil
+  end
+  local function bankTabs(kind)
+    local want = Enum and Enum.BankType and Enum.BankType[kind]
+    if want == nil or not C_Bank then return {} end
+    if C_Bank.CanViewBank and plain(call(C_Bank.CanViewBank, want)) == false then return {} end
+    local ids = call(C_Bank.FetchPurchasedBankTabIDs, want)
+    return type(ids) == "table" and ids or {}
+  end
+
+  local function readCarried()
+    local c = me()
+    if not c or not (C_Container and C_Container.GetContainerNumSlots) then return end
+    local list = {}
+    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do list[#list + 1] = bag end
+    c.bags = readBags(list) or c.bags
+    local worn = {}
+    for slot = 1, 19 do
+      local id = plain(call(GetInventoryItemID, "player", slot))
+      if id then worn[id] = (worn[id] or 0) + 1 end
+    end
+    c.worn = {items = worn}
+  end
+  local function readBank()
+    if not atBank then return end
+    local c, r = me(), root()
+    if not c then return end
+    c.bank = readBags(bankTabs("Character")) or c.bank
+    local w = readBags(bankTabs("Account"))
+    if w then r.warband = w end
+  end
+  local function readMail()
+    if not atMail or not GetInboxNumItems then return end
+    local c = me()
+    if not c then return end
+    local items = {}
+    for i = 1, plain(call(GetInboxNumItems)) or 0 do
+      local cod = plain(select(6, call(GetInboxHeaderInfo, i))) or 0
+      if cod == 0 then
+        for j = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+          local _, id, _, count = call(GetInboxItem, i, j)
+          id = plain(id)
+          if id then items[id] = (items[id] or 0) + (plain(count) or 1) end
+        end
+      end
+    end
+    c.mail = {items = items}
+  end
+  local function readGuildTab()
+    local r = root()
+    local guild, _, _, realm = call(GetGuildInfo, "player")
+    guild = plain(guild)
+    local tab = plain(call(GetCurrentGuildBankTab))
+    if not r or not guild or not tab or not GetGuildBankItemLink then return end
+    local key = guild .. "-" .. (plain(realm) or plain(call(GetRealmName)) or "?")
+    local g = r.guilds[key] or {name = guild, tabs = {}}
+    r.guilds[key] = g
+    local items = {}
+    for slot = 1, (MAX_GUILDBANK_SLOTS_PER_TAB or 98) do
+      local link = plain(call(GetGuildBankItemLink, tab, slot))
+      local id = link and plain(call(getInstant, link))
+      if id then
+        local _, count = call(GetGuildBankItemInfo, tab, slot)
+        items[id] = (items[id] or 0) + (plain(count) or 1)
+      end
+    end
+    g.tabs[tab] = items
+  end
+
+  local function displayName(c, key)
+    local col = RAID_CLASS_COLORS and c.class and RAID_CLASS_COLORS[c.class]
+    local text = c.name or key
+    local _, _, realm = myKey()
+    if c.realm and realm and c.realm ~= realm then text = text .. "-" .. c.realm end
+    return col and col.colorStr and ("|c" .. col.colorStr .. text .. "|r") or text
+  end
+
+  -- How many of an item you own: total, and one row per place.
+  function GHN:CountOwned(id)
+    local r, total, rows = root(), 0, {}
+    if not r or not id then return 0, rows end
+    local _, mine = nil, (myKey())
+    for key, c in pairs(r.chars) do
+      local sum, parts = 0, {}
+      for _, place in ipairs({{"bags", "bags"}, {"bank", "bank"}, {"mail", "mail"}, {"worn", "wearing"}}) do
+        local n = c[place[1]] and c[place[1]].items and c[place[1]].items[id]
+        if n then sum = sum + n; parts[#parts + 1] = n .. " " .. place[2] end
+      end
+      if sum > 0 then
+        total = total + sum
+        rows[#rows + 1] = {name = displayName(c, key), count = sum, detail = table.concat(parts, ", "), mine = key == mine}
+      end
+    end
+    table.sort(rows, function(a, b)
+      if a.mine ~= b.mine then return a.mine end
+      if a.count ~= b.count then return a.count > b.count end
+      return a.name < b.name
+    end)
+    local w = r.warband.items and r.warband.items[id]
+    if w then total = total + w; rows[#rows + 1] = {name = "Warband bank", count = w, detail = tostring(w)} end
+    -- A guild bank is shared, so it is listed but not counted as yours.
+    for _, g in pairs(r.guilds) do
+      local n = 0
+      for _, items in pairs(g.tabs or {}) do n = n + (items[id] or 0) end
+      if n > 0 then rows[#rows + 1] = {name = (g.name or "Guild") .. " guild bank", count = n, detail = tostring(n), guild = true} end
+    end
+    return total, rows
+  end
+
+  -- Gear on other characters (or in the Warband bank) that beats what this
+  -- character is wearing. Second result is true while item data is loading.
+  function GHN:FindAltGear()
+    local out, waiting = {}, false
+    local r, class = root(), plain(select(2, call(UnitClass, "player")))
+    if not r or not class then return out, false end
+    local equipped = {}
+    local function loaded(id)
+      if not (C_Item and C_Item.IsItemDataCachedByID) or plain(call(C_Item.IsItemDataCachedByID, id)) ~= false then return true end
+      if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+      waiting = true
+      return false
+    end
+    for slot in pairs(SLOT_NAME) do
+      local id = plain(call(GetInventoryItemID, "player", slot))
+      if id then
+        local link = plain(call(GetInventoryItemLink, "player", slot))
+        local lvl = link and loaded(id) and ilvl(link)
+        -- Worn gear that can't be read yet would make everything look better.
+        if not lvl or lvl <= 1 then return out, true end
+        equipped[slot] = lvl
+      else
+        equipped[slot] = 0
+      end
+    end
+    local function wornInfo(slot)
+      local link = plain(call(GetInventoryItemLink, "player", slot))
+      local _, _, _, loc, _, cid = call(getInstant, link or 0)
+      return plain(loc), plain(cid)
+    end
+    local mainLoc = wornInfo(16)
+    local _, offClass = wornInfo(17)
+    local twoHander = equipped[17] == 0 and (mainLoc == "INVTYPE_2HWEAPON" or mainLoc == "INVTYPE_RANGED" or mainLoc == "INVTYPE_RANGEDRIGHT")
+    local function consider(link, owner, where)
+      local id, _, _, loc = call(getInstant, link)
+      id, loc = plain(id), plain(loc)
+      if not id or not loaded(id) then return end
+      if not canUse(link, class) then return end
+      local slots = SLOTS[loc]
+      if loc == "INVTYPE_WEAPON" and offClass ~= 2 then slots = {16} end
+      local target, worst
+      for _, s in ipairs(slots) do
+        -- With a two-hander the off hand is meant to be empty.
+        if not (s == 17 and twoHander) and (not worst or equipped[s] < worst) then target, worst = s, equipped[s] end
+      end
+      local lvl = ilvl(link)
+      if lvl and worst and lvl > worst then
+        out[#out + 1] = {link = link, slot = target, gain = lvl - worst, level = lvl, owner = owner, where = where}
+      end
+    end
+    local mine = (myKey())
+    for key, c in pairs(r.chars) do
+      if key ~= mine then
+        for _, place in ipairs({"bags", "bank"}) do
+          for _, link in ipairs(c[place] and c[place].gear or {}) do consider(link, displayName(c, key), place) end
+        end
+      end
+    end
+    for _, link in ipairs(r.warband.gear or {}) do consider(link, "Warband bank", nil) end
+    table.sort(out, function(a, b)
+      if a.gain ~= b.gain then return a.gain > b.gain end
+      return a.link < b.link
+    end)
+    return out, waiting
+  end
+
+  local bestBySlot, told, retries = {}, {}, 0
+  local function line(u)
+    return u.link .. "  +" .. u.gain .. " item levels (" .. (SLOT_NAME[u.slot] or "?") .. ") - " .. u.owner .. (u.where and (", " .. u.where) or "")
+  end
+  function GHN:CheckAltGear()
+    if not opt("altGear") then bestBySlot = {}; return end
+    local list, waiting = self:FindAltGear()
+    if waiting and retries < 8 then
+      retries = retries + 1
+      C_Timer.After(2, function() pcall(GHN.CheckAltGear, GHN) end)
+      return
+    end
+    retries = 0
+    bestBySlot = {}
+    local fresh = {}
+    for _, u in ipairs(list) do
+      if not bestBySlot[u.slot] then
+        bestBySlot[u.slot] = u
+        if not told[u.link] then told[u.link] = true; fresh[#fresh + 1] = u end
+      end
+    end
+    if #fresh == 0 or not opt("alertChat") then return end
+    say("|cff55ff77Better gear on your other characters:|r")
+    for i = 1, math.min(3, #fresh) do say("  " .. line(fresh[i])) end
+    if #fresh > 3 then say("  ...and " .. (#fresh - 3) .. " more. Type /ghalts to see them all.") end
+  end
+
+  -- Tooltip ----------------------------------------------------------------
+  local function addToTooltip(tooltip, data)
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    local id = type(data) == "table" and plain(data.id)
+    if type(id) ~= "number" then return end
+    if opt("itemCounts") and id ~= 6948 then
+      local total, rows = GHN:CountOwned(id)
+      if #rows > 0 then
+        tooltip:AddLine(" ")
+        if total > 0 then tooltip:AddDoubleLine("You own", tostring(total), .84, .73, .47, 1, 1, 1) end
+        for i = 1, math.min(8, #rows) do
+          tooltip:AddDoubleLine("  " .. rows[i].name, rows[i].detail, .8, .85, .95, .8, .85, .95)
+        end
+        if #rows > 8 then tooltip:AddLine("  ...and " .. (#rows - 8) .. " more", .6, .6, .6) end
+      end
+    end
+    if opt("altGear") then
+      for slot, u in pairs(bestBySlot) do
+        if plain(call(GetInventoryItemID, "player", slot)) == id then
+          tooltip:AddLine("Better one on " .. u.owner .. (u.where and (" (" .. u.where .. ")") or "") .. ": +" .. u.gain, .35, 1, .5)
+          tooltip:AddLine("  " .. u.link)
+          break
+        end
+      end
+    end
+  end
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data) pcall(addToTooltip, tooltip, data) end)
+  end
+
+  SLASH_GHALTS1 = "/ghalts"
+  SlashCmdList.GHALTS = function(msg)
+    local r = root()
+    if not r then return end
+    local gone = type(msg) == "string" and msg:match("^%s*forget%s+(.-)%s*$")
+    if gone and gone ~= "" then
+      local hit = false
+      for key, c in pairs(r.chars) do
+        if key:lower() == gone:lower() or (c.name or ""):lower() == gone:lower() then r.chars[key] = nil; hit = true end
+      end
+      say(hit and ("Forgot " .. gone .. ".") or ("I don't have a character called " .. gone .. "."))
+      return
+    end
+    local list, waiting = GHN:FindAltGear()
+    if waiting then say("Still loading item details. Try again in a few seconds.") end
+    if #list == 0 and not waiting then say("None of your other characters has better gear you could use right now.") end
+    for i = 1, math.min(12, #list) do say("  " .. line(list[i])) end
+    local names = {}
+    for key, c in pairs(r.chars) do names[#names + 1] = displayName(c, key) .. (c.bank and "" or " (bank not seen yet)") end
+    table.sort(names)
+    say("Characters I know: " .. table.concat(names, ", ") .. (r.warband.items and "" or ". Open your bank once to add the Warband bank") .. ".")
+  end
+
+  -- Events come in bursts, so each kind is read once after it settles.
+  local queued = {}
+  local function later(name, delay, fn)
+    if queued[name] then return end
+    queued[name] = true
+    C_Timer.After(delay, function() queued[name] = nil; GHN:Safe("Characters: " .. name, fn) end)
+  end
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
+    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED",
+    "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "GUILDBANKBAGSLOTS_CHANGED"}) do pcall(ev.RegisterEvent, ev, e) end
+  ev:SetScript("OnEvent", function(_, e, unit)
+    if e == "BANKFRAME_CLOSED" then atBank = false
+    elseif e == "MAIL_CLOSED" then atMail = false
+    elseif e == "MAIL_SHOW" then atMail = true
+    elseif e == "MAIL_INBOX_UPDATE" then later("mail", 0.3, readMail)
+    elseif e == "GUILDBANKBAGSLOTS_CHANGED" then later("guild bank", 0.3, readGuildTab)
+    elseif e == "PLAYER_ENTERING_WORLD" then
+      later("bags", 4, readCarried)
+      later("better gear", 9, function() GHN:CheckAltGear() end)
+    elseif e == "PLAYER_SPECIALIZATION_CHANGED" then
+      if unit == nil or unit == "player" then later("better gear", 3, function() GHN:CheckAltGear() end) end
+    elseif e == "PLAYER_EQUIPMENT_CHANGED" then
+      later("bags", 0.5, readCarried)
+      later("better gear", 3, function() GHN:CheckAltGear() end)
+    else
+      if e == "BANKFRAME_OPENED" then atBank = true end
+      later("bags", 0.5, readCarried)
+      if atBank then
+        later("bank", 0.3, readBank)
+        later("better gear", 3, function() GHN:CheckAltGear() end)
+      end
+    end
+  end)
+end

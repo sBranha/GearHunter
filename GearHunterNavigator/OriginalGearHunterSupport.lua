@@ -8,6 +8,11 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.7.0",title="All your characters in one place",items={
+        "Hover over any item to see how many you own on every character: bags, bank, mail and worn, plus the Warband bank.",
+        "Navigator tells you when another character has a better piece of gear you could send over. Soulbound gear is left out.",
+        "Knowledge points in the Professions helper stay up to date after you spend them."},
+        how="Log in to each character once, and open the bank and mailbox once on each. /ghalts lists better gear and the characters it knows. Turn either one off in /ghsettings."},
     {version="0.6.3",title="No more freezes, and upgrades that show up",items={
         "Gear page: dungeon and raid upgrades now show right after you log in or reload. Before, it could say 0 upgrades until you scanned again.",
         "Transmog and Achievements load in the background with a progress count instead of freezing the game.",

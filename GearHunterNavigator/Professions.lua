@@ -116,6 +116,11 @@ function GHN:RefreshProfessions()
         any = true
         local rec = saved[name]
         lines[#lines + 1] = GOLD .. name:upper() .. "|r"
+        -- Points get spent after the profession window was read, so ask again.
+        if rec and rec.childID and C_ProfSpecs and C_ProfSpecs.GetCurrencyInfoForSkillLine then
+          local okNow, now = pcall(C_ProfSpecs.GetCurrencyInfoForSkillLine, rec.childID)
+          if okNow and type(now) == "table" and plain(now.numAvailable) then rec.knowledge = plain(now.numAvailable) end
+        end
         if not rec then
           lines[#lines + 1] = "   " .. GREY .. "Open your " .. name .. " window once so I can read it.|r"
         else
