@@ -116,6 +116,7 @@ local function Plain(s)
   s=tostring(s or "")
   s=s:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
   s=s:gsub("|H[^|]+|h([^|]*)|h","%1")
+  s=s:gsub("|n","\n"):gsub("^%s+",""):gsub("%s+$","")
   return s
 end
 function GHN:MountSourceText(m)

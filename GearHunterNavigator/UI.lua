@@ -515,6 +515,8 @@ function GHN:Select(tab)
   end
   if tab~="Gear Hunter" then self.lastNonGearTab=tab end
   if tab=="Leveling" then self.levelMapKey=nil end
+  self.generalMapKey=nil
+  if self.db.tab=="Dashboard" or self.db.tab=="Intelligence" or self.db.tab=="Diagnostics" then self.lastPreviewMap=nil end
   if self.db.tab=="Leveling" and tab~="Leveling" then self.lastPreviewMap=nil end
   if self.db.tab=="Gear" and tab~="Gear" then self.lastPreviewMap=nil end
   -- Leaving the Map page: the shared preview must be redrawn for the next page.
@@ -876,7 +878,7 @@ function GHN:RenderMount()
   end
   self.heroName:SetText(m and m.name or "Choose a mount")
   self.heroName:SetTextColor(unpack(m and C.pink or C.gold))
-  self.heroSource:SetText(m and ("Source: "..(g and g.source or MountSource(m))) or "Search your Mount Journal to start")
+  self.heroSource:SetText(m and ("Source: "..((g and g.source or MountSource(m)):gsub("%s*\n%s*",", "))) or "Search your Mount Journal to start")
   local quality=g and (g.verified and "Detailed guide" or "Journal-based plan") or ""
   self.heroMeta:SetText(m and ((m.collected and "COLLECTED" or "NOT COLLECTED").."  |  "..quality.."  |  "..(g.kind or "Mount")) or "Track any mount from your journal")
   self.heroDescription:SetText(m and (m.description or "Use the source and saved checklist to plan this hunt.") or "Find a mount by name, source, or activity.")
@@ -932,6 +934,21 @@ function GHN:RefreshMapCard(m,g)
   end
   if m and not hasWaypoint and self.mapHint then
     self.mapHint:SetText("No exact coordinates for this mount. SET WAYPOINT pins the dungeon/raid entrance or zone the Mount Journal names.")
+  end
+end
+-- Pages without a map of their own show the zone you're in.
+function GHN:RefreshGeneralMap()
+  local tab=self.db and self.db.tab
+  if tab~="Dashboard" and tab~="Intelligence" and tab~="Diagnostics" then return end
+  local id=C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local name=id and self.DiscoveryMapName and self:DiscoveryMapName(id)
+  self.mapTitle:SetText(name and ("Map: "..name) or "Map")
+  self.mapLocation:SetText(name and ("You are in: "..name) or "")
+  local key=tostring(id or "none")
+  if self.generalMapKey~=key then
+    self.generalMapKey=key
+    self:ShowMapPreview(id)
+    if not id then self.mapHint:SetText("No map for this area.") end
   end
 end
 function GHN:GetLevelingAdvice(c)
@@ -1014,7 +1031,7 @@ RefreshBody=function(self)
       for i,b in ipairs(self.adventurePreviewButtons) do
         local item=suggestions[i]
         if item then
-          local title=(item.kind..": "..item.title)
+          local title=((item.label or item.kind)..": "..item.title)
           title=GHN:ClipText(title,75)
           b:SetLabel(title);b:Show()
         else b:Hide() end
@@ -1035,6 +1052,7 @@ RefreshBody=function(self)
       local e=entries[i];t:SetText(e and ((e.at or "").."   ["..(e.kind or "INFO").."]  "..(e.message or ""))or "")
     end
   end)
+  self:Safe("Zone map",function()self:RefreshGeneralMap()end)
   if self.db.tab=="Map" then self:Safe("MapHub explorer",function()self:RefreshDiscoveries()end) end
   if self.db.tab=="Quests" or self.db.tab=="Reputation" or self.db.tab=="Collections" or self.db.tab=="Dungeons & Raids" or self.db.tab=="Events" then
     self:Safe("Quest/Reputation/Collections",function()self:RefreshProgressPage()end)
@@ -1613,7 +1631,7 @@ local function BuildNavigatorUI(self)
     -- The eight approved icon styles are an actual clickable legend in-game,
     -- not a preview image. This legend is visible only on the Map page.
     local legend=CreateFrame("Frame",nil,area,"BackdropTemplate")
-    legend:SetSize(133,209)
+    legend:SetSize(133,189)
     legend:SetPoint("TOPRIGHT",area,"TOPRIGHT",-2,-3)
     legend:SetFrameLevel(area:GetFrameLevel()+18)
     legend:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=9})
@@ -1624,7 +1642,7 @@ local function BuildNavigatorUI(self)
       local key=t.key
       local check=CreateFrame("CheckButton",nil,legend,"UICheckButtonTemplate")
       check:SetSize(19,19)
-      check:SetPoint("TOPLEFT",legend,"TOPLEFT",4,-5-(i-1)*22)
+      check:SetPoint("TOPLEFT",legend,"TOPLEFT",4,-5-(i-1)*20)
       if check.text then check.text:SetText("") end
       check:SetChecked(self.mapPinVisible[key]~=false)
       local icon=legend:CreateTexture(nil,"OVERLAY")

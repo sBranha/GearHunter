@@ -8,6 +8,11 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.7.3",title="Professions for all your characters",items={
+        "The Professions window has a new All Characters view: who has knowledge points to spend, and what each profession still has to get this week.",
+        "When a profession's trees are full it says so, instead of telling you to spend extra points.",
+        "Fixed: the empty map box on the Dashboard, the missing drop source for your tracked mount, and the cut-off map legend."},
+        how="Type /ghprof all, or open Professions from the talent window (N) and click All characters. Log in to each character once to add it."},
     {version="0.7.2",title="Loot for your other characters",items={
         "When you pick up an account bound or bind on equip piece that is an upgrade for one of your other characters, Navigator tells you who it is for. Soulbound gear is left out.",
         "Navigator tells you in chat when someone in your guild or group has a newer version. Only the version number is shared."},

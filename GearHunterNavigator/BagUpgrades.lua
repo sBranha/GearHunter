@@ -835,7 +835,10 @@ do
     if gone and gone ~= "" then
       local hit = false
       for key, c in pairs(r.chars) do
-        if key:lower() == gone:lower() or (c.name or ""):lower() == gone:lower() then r.chars[key] = nil; hit = true end
+        if key:lower() == gone:lower() or (c.name or ""):lower() == gone:lower() then 
+          r.chars[key] = nil; hit = true
+          if type(GHN.db.profWeekly) == "table" then GHN.db.profWeekly[key] = nil end
+        end
       end
       say(hit and ("Forgot " .. gone .. ".") or ("I don't have a character called " .. gone .. "."))
       return

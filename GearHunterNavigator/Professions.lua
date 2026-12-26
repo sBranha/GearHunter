@@ -93,7 +93,16 @@ local function makeWindow()
   win.close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
   win.close:SetPoint("TOPRIGHT", 2, 2)
   win.scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
-  win.scroll:SetPoint("TOPLEFT", 14, -42); win.scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+  -- Two views: the character you're on, and everyone.
+  local function tab(label, x, all)
+    local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+    b:SetSize(130, 22); b:SetPoint("TOPLEFT", x, -38); b:SetText(label)
+    b:SetScript("OnClick", function() win.showAll = all; win.scroll:SetVerticalScroll(0); GHN:RefreshProfessions() end)
+    return b
+  end
+  win.tabMine = tab("This character", 14, false)
+  win.tabAll = tab("All characters", 150, true)
+  win.scroll:SetPoint("TOPLEFT", 14, -68); win.scroll:SetPoint("BOTTOMRIGHT", -32, 12)
   win.body = CreateFrame("Frame", nil, win.scroll)
   win.body:SetSize(470, 10)
   win.scroll:SetScrollChild(win.body)
@@ -105,7 +114,18 @@ end
 
 function GHN:RefreshProfessions()
   if not (win and win:IsShown()) then return end
+  win.tabMine:SetEnabled(win.showAll == true)
+  win.tabAll:SetEnabled(not win.showAll)
+  if win.showAll then
+    win.text:SetText(table.concat(self:AllProfessionLines(), "\n"))
+    win.body:SetHeight(win.text:GetStringHeight() + 10)
+    return
+  end
   local lines, saved = {}, store()
+  -- Is every specialization tree of this profession already full?
+  local full = {}
+  local week = self.db and self.db.profWeekly and self.db.profWeekly[(UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")]
+  for _, l in ipairs(week and week.lines or {}) do full[l.name] = l.room and l.used and l.used >= l.room end
   local p1, p2, _, fish, cook
   if GetProfessions then p1, p2, _, fish, cook = GetProfessions() end
   local any = false
@@ -127,7 +147,7 @@ function GHN:RefreshProfessions()
           lines[#lines + 1] = "   " .. WHITE .. (rec.expansion or name) .. ":|r  skill " .. (rec.skill or "?") .. "/" .. (rec.maxSkill or "?")
           if rec.knowledge then
             lines[#lines + 1] = "   " .. (rec.knowledge > 0 and ORANGE or GREEN) .. "Knowledge points to spend: " .. rec.knowledge .. "|r" ..
-              (rec.knowledge > 0 and GREY .. "  (open the profession window, Specializations tab)|r" or "")
+              (rec.knowledge > 0 and GREY .. (full[name] and "  (extra: every tree is already full)|r" or "  (open the profession window, Specializations tab)|r") or "")
           end
           if rec.conc and rec.concMax then
             lines[#lines + 1] = "   " .. WHITE .. "Concentration: " .. rec.conc .. "/" .. rec.concMax .. "|r"
@@ -187,11 +207,21 @@ end
 function GHN:ToggleProfessions()
   if not win then makeWindow() end
   if win:IsShown() then win:Hide() return end
-  win:Show(); self:RefreshProfessions()
+  win:Show()
+  if self.ReadProfessionWeek then pcall(self.ReadProfessionWeek) end
+  self:RefreshProfessions()
 end
 
 SLASH_GHPROF1 = "/ghprof"
-SlashCmdList.GHPROF = function() GHN:ToggleProfessions() end
+SlashCmdList.GHPROF = function(msg)
+  local all = type(msg) == "string" and msg:lower():match("^%s*all%s*$") ~= nil
+  if all then
+    if not win then makeWindow() end
+    win.showAll = true
+    if win:IsShown() then GHN:RefreshProfessions() return end
+  end
+  GHN:ToggleProfessions()
+end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("TRADE_SKILL_SHOW")
@@ -203,3 +233,181 @@ f:SetScript("OnEvent", function()
   pending = true
   C_Timer.After(1, function() pending = nil; pcall(scanOpenProfession) end)
 end)
+-- ===================================================== all characters ==
+-- Every character's professions in one list: knowledge points not spent yet
+-- and which of this week's knowledge is still out there. Each character is
+-- read while you play it; the weekly marks clear by themselves at the reset.
+do
+  -- Midnight: hidden or visible quests the game marks done each week.
+  -- quest = any one of these; finds = {quest, points}; treatise = one quest.
+  local MIDNIGHT = {
+    [171] = {id = 2906, quest = {93690}, questPts = 1, finds = {{93528, 1}, {93529, 1}}, treatise = 95127},
+    [164] = {id = 2907, quest = {93691}, questPts = 2, finds = {{93530, 2}, {93531, 2}}, treatise = 95128},
+    [333] = {id = 2909, quest = {93697, 93698, 93699}, questPts = 3, treatise = 95129,
+      finds = {{93532, 2}, {93533, 2}, {95048, 1}, {95049, 1}, {95050, 1}, {95051, 1}, {95052, 1}, {95053, 4}}},
+    [202] = {id = 2910, quest = {93692}, questPts = 1, finds = {{93534, 1}, {93535, 1}}, treatise = 95138},
+    [182] = {id = 2912, quest = {93700, 93701, 93702, 93703, 93704}, questPts = 3, treatise = 95130,
+      finds = {{81425, 1}, {81426, 1}, {81427, 1}, {81428, 1}, {81429, 1}, {81430, 4}}},
+    [773] = {id = 2913, quest = {93693}, questPts = 4, finds = {{93536, 2}, {93537, 2}}, treatise = 95131},
+    [755] = {id = 2914, quest = {93694}, questPts = 3, finds = {{93538, 2}, {93539, 2}}, treatise = 95133},
+    [165] = {id = 2915, quest = {93695}, questPts = 2, finds = {{93540, 2}, {93541, 2}}, treatise = 95134},
+    [186] = {id = 2916, quest = {93705, 93706, 93707, 93708, 93709}, questPts = 3, treatise = 95135,
+      finds = {{88673, 1}, {88674, 1}, {88675, 1}, {88676, 1}, {88677, 1}, {88678, 3}}},
+    [393] = {id = 2917, quest = {93710, 93711, 93712, 93713, 93714}, questPts = 3, treatise = 95136,
+      finds = {{88534, 1}, {88549, 1}, {88537, 1}, {88536, 1}, {88530, 1}, {88529, 3}}},
+    [197] = {id = 2918, quest = {93696}, questPts = 2, finds = {{93542, 2}, {93543, 2}}, treatise = 95137},
+  }
+  local function try(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a = pcall(fn, ...)
+    if ok then return plain(a) end
+  end
+  local function done(id) return try(C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted, id) == true end
+
+  -- Points already put into a profession's trees, and how many fit in total.
+  local function trees(line)
+    local config = try(C_ProfSpecs and C_ProfSpecs.GetConfigIDForSkillLine, line)
+    if not config or config == 0 or not C_Traits then return nil end
+    local info = try(C_Traits.GetConfigInfo, config)
+    if type(info) ~= "table" or type(info.treeIDs) ~= "table" then return nil end
+    local used, room = 0, 0
+    for _, tree in ipairs(info.treeIDs) do
+      for _, node in ipairs(try(C_Traits.GetTreeNodes, tree) or {}) do
+        local n = try(C_Traits.GetNodeInfo, config, node)
+        if type(n) == "table" then
+          -- The first rank of every node is the free unlock, not a point.
+          room = room + math.max(0, (plain(n.maxRanks) or 1) - 1)
+          used = used + math.max(0, (plain(n.currentRank) or 0) - 1)
+        end
+      end
+    end
+    if room == 0 then return nil end
+    return used, room
+  end
+
+  local function readMine()
+    if InCombatLockdown and InCombatLockdown() then return end
+    if not GHN.db or not GetProfessions then return end
+    local name, realm = try(UnitName, "player"), try(GetRealmName)
+    if not name or not realm then return end
+    local all = GHN.db.profWeekly
+    if type(all) ~= "table" then all = {}; GHN.db.profWeekly = all end
+    local old = all[name .. "-" .. realm]
+    local me = {name = name, realm = realm, class = plain(select(2, UnitClass("player"))), at = time(), lines = {}}
+    local left = try(C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset)
+    me.reset = left and left > 0 and time() + left or nil
+    local first, second = GetProfessions()
+    for _, index in ipairs({first or false, second or false}) do
+      local title, _, _, _, _, _, base
+      if index then title, _, _, _, _, _, base = GetProfessionInfo(index) end
+      base = plain(base)
+      local w = base and MIDNIGHT[base]
+      if w then
+        local used, room = trees(w.id)
+        local info = try(C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID, w.id)
+        local before
+        for _, l in ipairs(old and old.lines or {}) do if l.base == base then before = l end end
+        local skill = type(info) == "table" and plain(info.skillLevel) or 0
+        local maxSkill = type(info) == "table" and plain(info.maxSkillLevel) or 0
+        if skill == 0 and before then skill, maxSkill = before.skill or 0, before.maxSkill or 0 end
+        if skill == 0 then
+          local seen = GHN.db.professions and GHN.db.professions[name .. "-" .. realm]
+          seen = seen and seen[plain(title) or ""]
+          if seen then skill, maxSkill = seen.skill or 0, seen.maxSkill or 0 end
+        end
+        if used or skill > 0 then
+          local ci = try(C_ProfSpecs and C_ProfSpecs.GetCurrencyInfoForSkillLine, w.id)
+          local l = {base = base, name = plain(title) or "Profession", skill = skill, maxSkill = maxSkill,
+            points = type(ci) == "table" and plain(ci.numAvailable) or 0, used = used, room = room, finds = 0}
+          for _, q in ipairs(w.quest) do if done(q) then l.quest = true end end
+          for _, f in ipairs(w.finds) do if done(f[1]) then l.finds = l.finds + 1; l.findPts = (l.findPts or 0) + f[2] end end
+          l.treatise = done(w.treatise)
+          me.lines[#me.lines + 1] = l
+        end
+      end
+    end
+    all[name .. "-" .. realm] = me
+    if win and win:IsShown() then pcall(GHN.RefreshProfessions, GHN) end
+  end
+  GHN.ReadProfessionWeek = readMine
+
+  -- What one saved line means right now: full = nothing left to buy.
+  local function status(c, l)
+    local w = MIDNIGHT[l.base]
+    local fresh = c.reset and time() < c.reset
+    local s = {finds = fresh and l.finds or 0, total = #w.finds, quest = fresh and l.quest or false, treatise = fresh and l.treatise or false}
+    s.full = l.room and l.used and l.used >= l.room or false
+    local findPts = 0
+    for _, f in ipairs(w.finds) do findPts = findPts + f[2] end
+    s.left = (s.quest and 0 or w.questPts) + (s.treatise and 0 or 1) + findPts - (fresh and l.findPts or 0)
+    return s
+  end
+  GHN.ProfessionStatus = function(_, c, l) return status(c, l) end
+
+  function GHN:AllProfessionLines()
+    local out, list, mine = {}, {}, (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
+    local toSpend, toFind = 0, 0
+    for key, c in pairs(self.db and self.db.profWeekly or {}) do
+      if type(c) == "table" and c.lines and #c.lines > 0 then
+        local spend = 0
+        for _, l in ipairs(c.lines) do
+          local s = status(c, l)
+          if not s.full then
+            spend = spend + (l.points or 0)
+            if s.left > 0 then toFind = toFind + 1 end
+          end
+        end
+        toSpend = toSpend + (spend > 0 and 1 or 0)
+        list[#list + 1] = {key = key, c = c, spend = spend}
+      end
+    end
+    if #list == 0 then
+      return {GREY .. "Nothing to show yet. This fills in as you log in to characters that have Midnight professions.|r"}
+    end
+    table.sort(list, function(a, b)
+      if (a.key == mine) ~= (b.key == mine) then return a.key == mine end
+      if a.spend ~= b.spend then return a.spend > b.spend end
+      return a.key < b.key
+    end)
+    out[#out + 1] = (toSpend > 0 and ORANGE .. toSpend .. (toSpend == 1 and " character has" or " characters have") .. " knowledge points to spend.|r"
+      or GREEN .. "No knowledge points waiting to be spent.|r")
+    out[#out + 1] = (toFind > 0 and WHITE .. toFind .. (toFind == 1 and " profession still has" or " professions still have") .. " knowledge to get this week.|r"
+      or GREEN .. "All of this week's knowledge is done.|r")
+    out[#out + 1] = " "
+    local _, _, realm = nil, nil, GetRealmName()
+    for _, e in ipairs(list) do
+      local c = e.c
+      local col = RAID_CLASS_COLORS and c.class and RAID_CLASS_COLORS[c.class]
+      local who = (c.name or e.key) .. (c.realm and c.realm ~= realm and ("-" .. c.realm) or "")
+      out[#out + 1] = (col and col.colorStr and ("|c" .. col.colorStr) or GOLD) .. who .. "|r" .. (e.key == mine and GREY .. "  (you)|r" or "")
+      for _, l in ipairs(c.lines) do
+        local s = status(c, l)
+        local head = "   " .. WHITE .. l.name .. "|r" .. (l.skill and l.skill > 0 and GREY .. "  " .. l.skill .. "/" .. (l.maxSkill or "?") .. "|r" or "") .. "   "
+        if s.full then
+          out[#out + 1] = head .. GREEN .. "Every tree is full.|r" .. (l.points > 0 and GREY .. "  " .. l.points .. " extra, nothing left to spend them on.|r" or "")
+        else
+          out[#out + 1] = head .. (l.points > 0 and ORANGE .. l.points .. " to spend|r" or GREY .. "0 to spend|r") ..
+            (l.used and l.room and GREY .. "   (" .. l.used .. " of " .. l.room .. " used)|r" or "")
+          local function mark(ok, label) return (ok and GREEN or ORANGE) .. label .. (ok and " done" or " not done") .. "|r" end
+          out[#out + 1] = "      " .. mark(s.quest, "Quest") .. GREY .. ",|r " .. (s.finds >= s.total and GREEN or ORANGE) .. "finds " .. s.finds .. "/" .. s.total .. "|r" ..
+            GREY .. ",|r " .. mark(s.treatise, "treatise") .. (s.left > 0 and GREY .. "   (" .. s.left .. " points left)|r" or "")
+        end
+      end
+      out[#out + 1] = " "
+    end
+    out[#out + 1] = GREY .. "Quest: from the Artisan's Consortium or your trainer in Silvermoon, once a week.|r"
+    out[#out + 1] = GREY .. "Finds: drop from treasures, or while gathering and disenchanting.|r"
+    out[#out + 1] = GREY .. "Treatise: made by Inscription. Buy one or place a crafting order.|r"
+    return out
+  end
+
+  local waiting
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({"PLAYER_ENTERING_WORLD", "QUEST_TURNED_IN", "SKILL_LINES_CHANGED", "TRAIT_CONFIG_UPDATED", "CURRENCY_DISPLAY_UPDATE",
+    "BAG_UPDATE_DELAYED", "TRADE_SKILL_SHOW", "PLAYER_REGEN_ENABLED"}) do pcall(ev.RegisterEvent, ev, e) end
+  ev:SetScript("OnEvent", function(_, e)
+    if waiting then return end
+    waiting = true
+    C_Timer.After(e == "PLAYER_ENTERING_WORLD" and 6 or 3, function() waiting = nil; GHN:Safe("Professions, all characters", readMine) end)
+  end)
+end

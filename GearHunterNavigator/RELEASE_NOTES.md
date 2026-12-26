@@ -1,3 +1,12 @@
+# Gear Hunter Navigator v0.7.3
+
+- Professions for all your characters: the Professions window has a new All Characters view (/ghprof all). It shows who has knowledge points to spend and what's left to get this week: the weekly quest, finds and treatise.
+- If a profession's trees are already full, it says so instead of telling you to spend the extra points.
+- Log in to each character once to add it. The weekly marks clear by themselves at the reset.
+- The map box on the Dashboard shows the zone you're in instead of being empty.
+- The Dashboard names where your tracked mount drops, and nearby quests are no longer labeled as rares.
+- The last line of the map legend is no longer cut off.
+
 # Gear Hunter Navigator v0.7.2
 
 - Loot for your other characters: when you pick up a piece that would be an upgrade for one of your other characters, Navigator tells you who and by how much. Only account bound and bind on equip gear, never soulbound. Hovering over the piece in your bags shows it too. Log in to each character once so Navigator knows what they wear. Turn it off in /ghsettings.

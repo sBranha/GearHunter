@@ -20,13 +20,17 @@ function GHN:GetAdventureChoices()
     local ok,name,_,_,_,_,_,_,_,_,_,owned=pcall(C_MountJournal.GetMountInfoByID,id)
     if ok and name and not owned then
       local mount={id=id,name=name}
+      if C_MountJournal.GetMountInfoExtraByID then
+        local good,_,_,src=pcall(C_MountJournal.GetMountInfoExtraByID,id)
+        if good then mount.source=src end
+      end
       local g=self:GetMountGuide(name,mount)
       if g then
         local progress=self:GuideSteps(g)
         local step
         for i,entry in ipairs(g.steps or {}) do if not progress[i] then step=entry;break end end
         offer("Mounts","Continue mount: "..name,
-          step and ("Next: "..step.." | Source: "..(g.source or "Journal")) or
+          step and ("Next: "..step.."\n"..(g.source or "Check the Mount Journal"):gsub("%s*\n%s*",", ")) or
           "Checklist complete; check loot and collection status. Completion does not guarantee a drop.","Mounts")
       end
     end
@@ -56,6 +60,7 @@ function GHN:GetAdventureChoices()
     local zone=self:DiscoveryMapName(r.mapID)
     offer("Rares","Explore "..zone..": "..r.name,
       (r.category or "Discovery").." possible location: ("..string.format("%.1f, %.1f",r.x,r.y).."). Known location, not a confirmed live spawn. Open Map to navigate.","Map")
+    result[#result].label=({Rare="Rare",EliteRare="Rare",WorldBoss="World boss",Treasure="Treasure",Secret="Secret",Quest="Quest"})[r.category] or "Nearby"
   end
   if c.level >= 10 then
     local lp=self.GetLevelingPlan and self:GetLevelingPlan(c)

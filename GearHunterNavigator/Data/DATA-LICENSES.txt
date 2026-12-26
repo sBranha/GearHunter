@@ -74,3 +74,5 @@ under the MIT License reproduced above. Copyright (c) AllTheThings WoW Addon con
 Coordinates are known possible spawn points, not live detection.
 Data/Holidays.lua: holiday NPC, object and quest spots generated from AllTheThings (MIT), .contrib/.db/standard/21 - Holidays.
 Data/QuestStarts.lua: quest start spots generated from AllTheThings (MIT), .contrib/.db/standard (Outdoor Zones, Holidays, Expansion Features).
+
+Weekly profession knowledge: quest ID numbers were checked against the WeeklyKnowledge addon by Liquidor (github.com/DennisRas/WeeklyKnowledge). No code from it is included.
