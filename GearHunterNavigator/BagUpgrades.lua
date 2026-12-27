@@ -2433,6 +2433,7 @@ do
       if title then title:SetTextColor(1, .79, .36) end
       -- With the big map, the scene fills the black on both sides.
       wall:SetShown(m.isMaximized == true)
+      hide(m.BlackoutFrame and m.BlackoutFrame.Blackout) -- it's drawn over ours; it still blocks clicks
       local level = m.BlackoutFrame and m.BlackoutFrame:GetFrameLevel() or 1
       wall:SetFrameLevel(level + 1); back:SetFrameLevel(level + 4); back:Show()
     end
@@ -2454,7 +2455,8 @@ do
         front:EnableMouse(false); back:EnableMouse(false)
         wall = CreateFrame("Frame", nil, UIParent)
         wall:SetAllPoints(UIParent); wall:SetFrameStrata("LOW"); wall:EnableMouse(false); wall:Hide()
-        local w1, w2 = wall:CreateTexture(nil, "BACKGROUND", nil, -8), wall:CreateTexture(nil, "BACKGROUND", nil, -7)
+        local w0 = wall:CreateTexture(nil, "BACKGROUND", nil, -8); w0:SetAllPoints(); w0:SetColorTexture(0, 0, 0, 1)
+        local w1, w2 = wall:CreateTexture(nil, "BACKGROUND", nil, -7), wall:CreateTexture(nil, "BACKGROUND", nil, -6)
         for _, t in ipairs({w1, w2}) do t:SetAllPoints(); t:SetVertexColor(.6, .6, .66) end
         wall:SetScript("OnUpdate", function()
           if not MW then return end
