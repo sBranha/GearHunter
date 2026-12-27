@@ -8,8 +8,8 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
-    {version="0.7.6",title="Junk gear",items={
-        "White armor and weapons get a coin in your bags, and vendors get a Sell button for them. It skips upgrades, gear sets and looks you haven't collected.",
+    {version="0.7.6",title="Junk marker",items={
+        "Gray items and white armor and weapons get a coin in your bags, and vendors get a Sell button for them. It skips upgrades, gear sets and looks you haven't collected.",
         "Turn on Sell it by itself in /ghsettings and it sells when you open a vendor.",
         "Prey hunts: the help now says to take the hunt from the table and go to the zone it shows."},
         how="Open your bags. /ghjunk lists what's marked and why anything was kept."},

@@ -1,7 +1,7 @@
 # Gear Hunter Navigator v0.7.6
 
-- Junk gear: white armor and weapons get a coin in your bags, and every vendor gets a Sell button for them. It leaves alone upgrades for you or your other characters, gear sets, items with a use, and looks you haven't collected. Hover over a white item to see why it was kept.
-- Sell it by itself: off until you turn it on in /ghsettings. Then it sells up to 12 pieces when you open a vendor, so you can always buy them back.
+- Junk marker: gray items and white armor and weapons get a coin in your bags, and every vendor gets a Sell button for them. It leaves alone upgrades for you or your other characters, gear sets, items with a use, and looks you haven't collected. Hover over a white item to see why it was kept.
+- Sell it by itself: off until you turn it on in /ghsettings. Then it sells up to 12 items when you open a vendor, so you can always buy them back.
 - /ghjunk lists it. /ghjunk keep and a Shift-clicked item protects that item.
 - Settings are in two columns so everything fits.
 - Prey hunts: the help now says to take the hunt from the table and go to the zone it shows, not always the Coiled Isle.

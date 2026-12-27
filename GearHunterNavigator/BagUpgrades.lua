@@ -895,7 +895,7 @@ do
 end
 
 -- =========================================================== junk gear ==
--- White armor and weapons are vendor money. They get a coin in your bags, and
+-- Gray items, and white armor and weapons, are vendor money. They get a coin in your bags, and
 -- a Sell Junk button on every vendor (or they sell by themselves, if you turn
 -- that on). Anything you could miss is left alone.
 do
@@ -924,8 +924,16 @@ do
   local function judge(bag, slot, upgrades)
     local info = call(C_Container.GetContainerItemInfo, bag, slot)
     local link, quality = info and plain(info.hyperlink), info and plain(info.quality)
-    if not link or quality ~= 1 then return nil end
+    if not link or (quality ~= 0 and quality ~= 1) then return nil end
     local id = plain(info.itemID)
+    -- Gray: junk by definition, unless you said to keep it or it's a new look.
+    if quality == 0 then
+      if plain(info.hasNoValue) then return nil end
+      local keep = GHN.db and GHN.db.junkKeep
+      if type(keep) == "table" and keep[id] then return false, "you told me to keep it", info end
+      if newLook(link) then return false, "you haven't collected its look yet", info end
+      return true, nil, info
+    end
     local _, _, _, loc, _, class, sub = call(getInstant, link)
     loc, class, sub = plain(loc), plain(class), plain(sub)
     -- Real armor and weapons only: no shirts, tabards, trinkets, tools or fishing poles.
@@ -995,7 +1003,7 @@ do
   local function updateButton()
     if not sellButton then return end
     local n = opt("junkMark") and #GHN:FindJunkGear() or 0
-    sellButton:SetText("Sell " .. n .. " junk gear")
+    sellButton:SetText("Sell " .. n .. " junk")
     sellButton:SetShown(n > 0)
     sellButton:SetEnabled(not selling)
   end
@@ -1012,7 +1020,7 @@ do
         if sold > 0 then
           local got = math.max(0, (GetMoney and GetMoney() or 0) - before)
           local left = #GHN:FindJunkGear()
-          say("Sold " .. sold .. " white " .. (sold == 1 and "piece" or "pieces") .. " of gear" ..
+          say("Sold " .. sold .. " junk " .. (sold == 1 and "item" or "items") ..
             (got > 0 and GetCoinTextureString and (" for " .. GetCoinTextureString(got)) or "") .. "." ..
             (left > 0 and atVendor() and (" " .. left .. " left: press the button to sell more.") or "") ..
             " Changed your mind? Use the vendor's Buyback tab.")
@@ -1047,7 +1055,7 @@ do
         sellButton:SetScript("OnClick", function() GHN:SellJunkGear() end)
         sellButton:SetScript("OnEnter", function(self)
           GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()
-          GameTooltip:AddLine("White armor and weapons", 1, .82, .2)
+          GameTooltip:AddLine("Junk in your bags", 1, .82, .2)
           for _, j in ipairs(GHN:FindJunkGear()) do GameTooltip:AddLine(j.link) end
           GameTooltip:AddLine("Up to 12 at a time, so you can always buy them back.", .7, .7, .7, true)
           GameTooltip:Show()
@@ -1085,7 +1093,7 @@ do
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
       if tooltip ~= GameTooltip or not opt("junkMark") then return end
       local why = kept[type(data) == "table" and plain(data.id) or 0]
-      if why == true then tooltip:AddLine(opt("junkSell") and "Junk: sells at the next vendor" or "Junk: use Sell Junk at a vendor", .85, .75, .4)
+      if why == true then tooltip:AddLine(opt("junkSell") and "Junk: sells at the next vendor" or "Junk: use the Sell button at a vendor", .85, .75, .4)
       elseif why then tooltip:AddLine("Not marked as junk: " .. why, .6, .8, 1) end
     end)
   end
@@ -1102,8 +1110,8 @@ do
       return
     end
     local list = GHN:FindJunkGear()
-    if #list == 0 then say("No junk gear in your bags.") else
-      say(#list .. " junk gear in your bags:")
+    if #list == 0 then say("No junk in your bags.") else
+      say(#list .. " junk items in your bags:")
       for _, j in ipairs(list) do say("  " .. j.link) end
     end
     for item, why in pairs(kept) do
