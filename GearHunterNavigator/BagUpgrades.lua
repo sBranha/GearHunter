@@ -2903,7 +2903,7 @@ do
       if not a or not GHN.db or not GHN:AlertOption("bankLook") then return end
       if not GW then
         for _, x in ipairs({a:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
-        hide(a.NineSlice); hide(a.Emblem)
+        hide(a.NineSlice); if a.Emblem then hide(a.Emblem.Left); hide(a.Emblem.Right) end
         fill(a, NAVY, TRIM, 2)
         GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34,
           tall = function() return a:GetHeight() + 58 end,
@@ -2912,7 +2912,20 @@ do
         local title = a.TitleText or (a.TitleContainer and a.TitleContainer.TitleText)
         if not title then title = a:CreateFontString(nil, "OVERLAY", "GameFontNormal"); title:SetPoint("TOP", 0, -5) end
         local guild = plain((call(GetGuildInfo, "player")))
-        title:SetText(guild and (guild .. " Guild Bank") or "Guild Bank"); title:SetTextColor(1, .79, .36)
+        title:SetText("Guild Bank"); title:SetTextColor(1, .79, .36)
+        -- Above it, your guild's tabard and name.
+        local sign = CreateFrame("Frame", nil, a)
+        sign:SetPoint("BOTTOM", a, "TOP", 0, 19); sign:SetHeight(74); sign:SetFrameLevel(a:GetFrameLevel() + 3)
+        fill(sign, NAVY, TRIM, 2); GW.glow(sign, 26, .7)
+        local big = sign:CreateFontString(nil, "OVERLAY"); big:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 26, "OUTLINE"); big:SetTextColor(1, .82, .34)
+        big:SetText(guild or "Guild Bank")
+        local first = GuildBankEmblemBackgroundUL
+        if a.Emblem and first then
+          a.Emblem:SetFrameLevel(sign:GetFrameLevel() + 3)
+          first:ClearAllPoints(); first:SetPoint("TOPLEFT", sign, "TOPLEFT", 12, -7)
+          big:SetPoint("LEFT", sign, "LEFT", 108, 0); sign:SetWidth(108 + big:GetStringWidth() + 20)
+        else big:SetPoint("CENTER"); sign:SetWidth(big:GetStringWidth() + 40) end
+        a:SetClampRectInsets(0, 0, 95, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
@@ -3103,10 +3116,10 @@ do
       if c then c:ClearAllPoints(); c:SetPoint("BOTTOM", map, "BOTTOM", 0, 5) end
       layout()
     end
-    local function redraw() -- the ground stays black until the zoom changes
-      local z = map:GetZoom() or 0
-      map:SetZoom(z > 0 and z - 1 or z + 1)
-      C_Timer.After(.1, function() map:SetZoom(z) end)
+    -- Indoors the game leaves the room out unless you're zoomed in, so a
+    -- square of nothing is what you'd get. Zoom in when you walk inside.
+    local function indoors()
+      if built and IsIndoors and IsIndoors() and (map:GetZoom() or 0) < 4 then map:SetZoom(math.min(4, (map:GetZoomLevels() or 6) - 1)) end
     end
     local function square()
       map:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
@@ -3226,13 +3239,14 @@ do
       rim:SetScript("OnUpdate", function(_, dt) t2 = t2 + (dt or 0); if t2 > 4 then t2 = 0; GHN:Safe("Minimap", collect) end end)
     end
     local mev = CreateFrame("Frame")
-    pcall(mev.RegisterEvent, mev, "PLAYER_ENTERING_WORLD"); pcall(mev.RegisterEvent, mev, "ADDON_LOADED")
+    pcall(mev.RegisterEvent, mev, "PLAYER_ENTERING_WORLD"); pcall(mev.RegisterEvent, mev, "ADDON_LOADED"); pcall(mev.RegisterEvent, mev, "ZONE_CHANGED_INDOORS")
     mev:SetScript("OnEvent", function(_, e, name)
       if e == "ADDON_LOADED" then
         if name == "Blizzard_HybridMinimap" and built then GHN:Safe("Minimap", square) end
         return
       end
-      C_Timer.After(1, function() GHN:Safe("Minimap", function() build(); if built then square(); place(); loose(); arrangeGrip(); redraw() end end) end)
+      if e == "ZONE_CHANGED_INDOORS" then C_Timer.After(.3, function() GHN:Safe("Minimap", indoors) end) return end
+      C_Timer.After(1, function() GHN:Safe("Minimap", function() build(); if built then square(); place(); loose(); arrangeGrip(); indoors() end end) end)
     end)
   end
 end
