@@ -2990,10 +2990,14 @@ do
             emblem:ClearAllPoints(); emblem:SetPoint("CENTER", -4 * q.size * math.sin(t), 4 * q.size * math.cos(t))
           end)
           -- Your guild's own design; a guild that never made one gets your faction's.
-          local function design()
+          local function noDesign() -- "Horde" or "Alliance" when the guild has none
             local info = C_GuildInfo and call(C_GuildInfo.GetGuildTabardInfo, "player")
-            local side = plain(UnitFactionGroup("player"))
-            if not (info and info.emblemFileID) and (side == "Horde" or side == "Alliance") then
+            local side = plain((UnitFactionGroup("player")))
+            return not (info and info.emblemFileID) and (side == "Horde" or side == "Alliance") and side or nil
+          end
+          local function design()
+            local side = noDesign()
+            if side then
               emblem:SetTexture("Interface\\Timer\\" .. side .. "-Logo"); emblem:SetTexCoord(0, 1, 0, 1); emblem:SetVertexColor(1, 1, 1)
               if side == "Horde" then cloth:SetVertexColor(.62, .04, .05) else cloth:SetVertexColor(.05, .2, .66) end
               ew, eh = 76, 76
@@ -3056,14 +3060,19 @@ do
             me:SetScript("OnModelLoaded", function(self)
               if self.dressed then self:Pose(); return end
               self.dressed = true
-              -- The Guild Tabard carries your own guild's design. Asked for too
+              -- The Guild Tabard carries your own guild's design; without one it
+              -- is plain white, so they wear their city's instead. Asked for too
               -- early, the game leaves it off, so ask again.
               for _, wait in ipairs({0, .4, 1.5}) do
-                C_Timer.After(wait, function() if self:IsVisible() then pcall(self.TryOn, self, "item:5976") end end)
+                C_Timer.After(wait, function() 
+                  if not self:IsVisible() then return end
+                  local side = noDesign()
+                  pcall(self.TryOn, self, "item:" .. (side == "Alliance" and 45574 or side == "Horde" and 45581 or 5976))
+                end)
               end
               self:Pose()
             end)
-            if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, 5976) end
+            if C_Item and C_Item.RequestLoadItemDataByID then for _, id in ipairs({5976, 45574, 45581}) do pcall(C_Item.RequestLoadItemDataByID, id) end end
             function me:Draw() self.dressed = nil; refit(); self:Act(true); pcall(self.SetUnit, self, "player") end
             me:SetScript("OnShow", me.Draw); me:Draw()
           end
