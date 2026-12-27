@@ -2937,9 +2937,9 @@ do
         local guild = plain((call(GetGuildInfo, "player")))
         title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
         title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
-        -- In the middle, your own character from the waist up in your guild's
-        -- tabard. Until the game has drawn it (or if it can't), your guild's
-        -- color and emblem in a shield. The guild's name goes to the right.
+        -- In the middle, your guild's own color and emblem in a shield, with
+        -- its name to the right. Standing to the left of the window, your own
+        -- character in the guild's tabard.
         local first = GuildBankEmblemBackgroundUL
         if a.Emblem and first then
           a.Emblem:SetFrameLevel(a:GetFrameLevel() + 6)
@@ -2952,7 +2952,7 @@ do
           if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
-            me:SetSize(210, 118); me:SetPoint("BOTTOM", a, "TOP", 0, 4); me:SetFrameLevel(a:GetFrameLevel() + 6)
+            me:SetSize(270, 420); me:SetPoint("BOTTOMRIGHT", a, "BOTTOMLEFT", 10, -10); me:SetFrameLevel(a:GetFrameLevel() + 6)
             -- The game has no thumbs-up move, so they wave: when you open the
             -- bank, and again now and then.
             function me:Wave() self.rest = nil; pcall(self.SetAnimation, self, 67) end
@@ -2967,15 +2967,20 @@ do
             end)
             function me:Pose()
               pcall(self.SetSheathed, self, true, true) -- empty hands
-              pcall(self.SetPortraitZoom, self, .5)
+              pcall(self.SetPortraitZoom, self, 0) -- head to toe
               self:Wave()
             end
             me:SetScript("OnModelLoaded", function(self)
               if self.dressed then self:Pose(); return end
               self.dressed = true
-              pcall(self.TryOn, self, "item:5976") -- the Guild Tabard, which carries your own guild's design
-              self:Pose(); shield:Hide()
+              -- The Guild Tabard carries your own guild's design. Asked for too
+              -- early, the game leaves it off, so ask again.
+              for _, wait in ipairs({0, .4, 1.5}) do
+                C_Timer.After(wait, function() if self:IsVisible() then pcall(self.TryOn, self, "item:5976") end end)
+              end
+              self:Pose()
             end)
+            if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, 5976) end
             function me:Draw() self.dressed = nil; pcall(self.SetUnit, self, "player") end
             me:SetScript("OnShow", me.Draw); me:Draw()
           end
@@ -2994,7 +2999,7 @@ do
         local crest = CreateFrame("Frame", nil, a)
         crest:SetSize(84, 84); crest:SetPoint("BOTTOMLEFT", a, "TOPLEFT", 4, 12); crest:SetFrameLevel(a:GetFrameLevel() + 410)
         local c = crest:CreateTexture(nil, "ARTWORK"); c:SetAllPoints(); c:SetTexture(ART .. "MidnightEdgeAura.tga")
-        a:SetClampRectInsets(0, 0, 124, 0)
+        a:SetClampRectInsets(-200, 0, 124, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
