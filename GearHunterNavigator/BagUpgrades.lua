@@ -2982,14 +2982,30 @@ do
           local cloth = shield:CreateTexture(nil, "BACKGROUND"); cloth:SetAllPoints(); cloth:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); cloth:SetTexCoord(.5, 1, 0, 1)
           local emblem = shield:CreateTexture(nil, "BORDER"); emblem:SetSize(50, 50)
           local rim = shield:CreateTexture(nil, "ARTWORK"); rim:SetAllPoints(); rim:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); rim:SetTexCoord(0, .5, 0, 1)
-          if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
-          local ew, eh = emblem:GetSize()
-          stand(shield, {x = 714, y = -32, size = .65, turn = -35}, "TOPLEFT", 96, 96, function(q)
+          local ew, eh = 50, 50
+          local place = stand(shield, {x = 714, y = -32, size = .65, turn = -35}, "TOPLEFT", 96, 96, function(q)
             local t = math.rad(q.turn or 0)
             for _, x in ipairs({cloth, emblem, rim}) do x:SetRotation(t) end
             emblem:SetSize(ew * q.size, eh * q.size)
             emblem:ClearAllPoints(); emblem:SetPoint("CENTER", -4 * q.size * math.sin(t), 4 * q.size * math.cos(t))
           end)
+          -- Your guild's own design; a guild that never made one gets your faction's.
+          local function design()
+            local info = C_GuildInfo and call(C_GuildInfo.GetGuildTabardInfo, "player")
+            local side = plain(UnitFactionGroup("player"))
+            if not (info and info.emblemFileID) and (side == "Horde" or side == "Alliance") then
+              emblem:SetTexture("Interface\\Timer\\" .. side .. "-Logo"); emblem:SetTexCoord(0, 1, 0, 1); emblem:SetVertexColor(1, 1, 1)
+              if side == "Horde" then cloth:SetVertexColor(.62, .04, .05) else cloth:SetVertexColor(.05, .2, .66) end
+              ew, eh = 76, 76
+            elseif SetLargeGuildTabardTextures then
+              emblem:SetSize(50, 50); pcall(SetLargeGuildTabardTextures, "player", emblem, cloth)
+              ew, eh = emblem:GetSize()
+            end
+            place()
+          end
+          design()
+          -- The game can be slow to say what the design is.
+          shield:SetScript("OnShow", function() design(); C_Timer.After(1.5, design) end); C_Timer.After(1.5, design)
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
             -- Behind the window: it covers whatever part of him overlaps it.
