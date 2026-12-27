@@ -19,6 +19,7 @@ local OPTIONS = {
   {key = "auctionCheck", label = "Check my things' prices at the auction house", tip = "Looks up what you're carrying when you open the auction house's Sell page, every half hour at most.", default = true},
   {key = "auctionSkin", label = "Gear Hunter look on the auction house", tip = "Your spec's scene, the ornate frame and a glow in your class color. Type /reload after you turn it off.", default = true},
   {key = "mapLook", label = "Give the world map the Gear Hunter look", tip = "The frame, the glow and a scene around the world map and quest log. Drag the top to move it and the corner to resize it. Type /reload after you change this.", default = true},
+  {key = "miniLook", label = "Square Gear Hunter minimap", tip = "Drag its frame to move it and its corner to resize it. The little buttons around it go in a drawer on the side. Type /reload after you change this.", default = true},
   {key = "auctionSlides", label = "Change the backgrounds as I go", tip = "For the auction house, the big bag and the world map. Starts on your own spec's scene, then fades to another class's scene every 20 seconds, and the glow changes to match.", default = true},
   {head = "Your characters", column = 2},
   {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},

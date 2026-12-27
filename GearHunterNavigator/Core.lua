@@ -318,7 +318,7 @@ function GHN:CreateMinimapLauncher()
     GameTooltip:AddLine("Click: Open or close full-screen Navigator",1,1,1)
     GameTooltip:AddLine("Right-click: Show / hide Smart Tracker",.76,.84,.95)
     GameTooltip:AddLine("Shift-click: Alert and map settings",.76,.84,.95)
-    GameTooltip:AddLine("Drag: Move around minimap",.76,.84,.95)
+    if not GHN.inDrawer then GameTooltip:AddLine("Drag: Move around minimap",.76,.84,.95) end
     GameTooltip:Show()
   end)
   btn:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)

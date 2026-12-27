@@ -2916,4 +2916,237 @@ do
       elseif panel then panel.stale = true end
     end)
   end
+
+  -- ============================================================== minimap ==
+  -- Square, in the ornate frame, any size, anywhere. The little buttons
+  -- around it move into one drawer. It's the game's own minimap underneath.
+  do
+    local map, cluster = Minimap, MinimapCluster
+    local built, drawer, tab, grip, busy, moving
+    local boxes, order = {}, {}
+    local function on() return GHN.db and GHN:AlertOption("miniLook") end
+    local function editing() return EditModeManagerFrame and EditModeManagerFrame:IsShown() end
+    local function mouse() local x, y = GetCursorPosition(); local k = UIParent:GetEffectiveScale(); return x / k, y / k end
+    -- The corner nearest the edge of the screen: it stays put when you resize.
+    local function corner()
+      local x, y = map:GetCenter()
+      if not x then return "TOPRIGHT" end
+      local k = map:GetEffectiveScale() / UIParent:GetEffectiveScale()
+      return (y * k > UIParent:GetHeight() / 2 and "TOP" or "BOTTOM") .. (x * k > UIParent:GetWidth() / 2 and "RIGHT" or "LEFT")
+    end
+    local function where(p) -- how far that corner is from the screen's own
+      local k = cluster:GetScale()
+      local x = p:find("RIGHT") and cluster:GetRight() * k - UIParent:GetWidth() or p:find("LEFT") and cluster:GetLeft() * k
+      local y = p:find("TOP") and cluster:GetTop() * k - UIParent:GetHeight() or p:find("BOTTOM") and cluster:GetBottom() * k
+      return x, y
+    end
+    local function place()
+      local d = GHN.db and GHN.db.mini
+      if busy or not built or type(d) ~= "table" or not d.p or editing() then return end
+      busy = true
+      local k = tonumber(d.s) or 1
+      cluster:SetScale(k); cluster:ClearAllPoints(); cluster:SetPoint(d.p, UIParent, d.p, d.x / k, d.y / k)
+      busy = false
+    end
+    local function keep(p, x, y, k) GHN.db.mini = {p = p, x = x, y = y, s = k or cluster:GetScale()}; place() end
+
+    local function arrangeGrip()
+      local p = corner()
+      local top, left = p:find("BOTTOM") ~= nil, p:find("RIGHT") ~= nil -- opposite the corner that stays
+      grip:ClearAllPoints(); grip:SetPoint((top and "TOP" or "BOTTOM") .. (left and "LEFT" or "RIGHT"), map, (top and "TOP" or "BOTTOM") .. (left and "LEFT" or "RIGHT"), left and 1 or -1, top and -1 or 1)
+      for _, t in ipairs({grip:GetNormalTexture(), grip:GetHighlightTexture(), grip:GetPushedTexture()}) do
+        t:SetTexCoord(left and 1 or 0, left and 0 or 1, top and 1 or 0, top and 0 or 1)
+      end
+      tab:ClearAllPoints(); drawer:ClearAllPoints()
+      if left then
+        tab:SetPoint("RIGHT", map, "LEFT", -12, 0); drawer:SetPoint("RIGHT", tab, "LEFT", -4, 0)
+      else
+        tab:SetPoint("LEFT", map, "RIGHT", 12, 0); drawer:SetPoint("LEFT", tab, "RIGHT", 4, 0)
+      end
+      tab.text:SetText((left == not drawer:IsShown()) and "<" or ">")
+    end
+
+    -- The drawer.
+    local laying
+    local function layout()
+      if laying or not drawer then return end
+      laying = true
+      local n = 0
+      for _, b in ipairs(order) do
+        if b:GetParent() ~= drawer then b:SetParent(drawer) end
+        if b:IsShown() then
+          local size = math.max(b:GetWidth() or 0, b:GetHeight() or 0, 8)
+          local k = 30 / size
+          b:SetScale(k); b:ClearAllPoints()
+          b:SetPoint("CENTER", drawer, "TOPLEFT", (24 + n % 4 * 38) / k, -(24 + math.floor(n / 4) * 38) / k)
+          n = n + 1
+        end
+      end
+      drawer:SetSize(10 + math.max(1, math.min(4, n)) * 38, 10 + math.max(1, math.ceil(n / 4)) * 38)
+      tab:SetShown(n > 0)
+      if n == 0 then drawer:Hide() end
+      laying = false
+    end
+    local function collect()
+      if not drawer then return end
+      local function add(b)
+        if not b or boxes[b] or b == tab or b == grip or (b.IsForbidden and b:IsForbidden()) then return end
+        boxes[b] = true; order[#order + 1] = b
+        b:SetParent(drawer)
+        if b.SetFrameStrata then b:SetFrameStrata("MEDIUM") end
+        hooksecurefunc(b, "SetPoint", function() if not laying then C_Timer.After(0, layout) end end)
+        b:HookScript("OnShow", function() if not laying then C_Timer.After(0, layout) end end)
+      end
+      if GHN.minimapButton then
+        GHN.minimapButton:SetScript("OnDragStart", nil); GHN.minimapButton:SetScript("OnDragStop", nil)
+        GHN.inDrawer = true
+        add(GHN.minimapButton)
+      end
+      add(cluster.Tracking); add(ExpansionLandingPageMinimapButton); add(AddonCompartmentFrame)
+      for _, parent in ipairs({map, MinimapBackdrop or false}) do
+        if parent then
+          for _, b in ipairs({parent:GetChildren()}) do
+            local w = b:GetWidth() or 0
+            if b:IsObjectType("Button") and b:GetName() and b ~= map.ZoomIn and b ~= map.ZoomOut and w > 17 and w < 64 then add(b) end
+          end
+        end
+      end
+      layout()
+    end
+    -- These hung on buttons that are in the drawer now.
+    local function loose()
+      if not built then return end
+      local I = cluster.IndicatorFrame
+      if I then I:ClearAllPoints(); I:SetPoint("BOTTOMLEFT", map, "BOTTOMLEFT", 4, 4) end
+      local c = cluster.MinimapContainer and cluster.MinimapContainer.PlayerCoords
+      if c then c:ClearAllPoints(); c:SetPoint("BOTTOM", map, "BOTTOM", 0, 5) end
+      layout()
+    end
+    local function square()
+      map:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
+      for _, k in ipairs({"SetArchBlobRingScalar", "SetQuestBlobRingScalar", "SetTaskBlobRingScalar"}) do if map[k] then pcall(map[k], map, 0) end end
+      hide(MinimapCompassTexture); hide(MinimapCompassTextureUnderlay)
+      local H = HybridMinimap
+      if H and H.CircleMask and H.MapCanvas and not H.GHNSquare then
+        H.GHNSquare = true
+        H.MapCanvas:SetUseMaskTexture(false); H.CircleMask:SetTexture("Interface\\Buttons\\WHITE8X8"); H.MapCanvas:SetUseMaskTexture(true)
+      end
+    end
+
+    local function build()
+      if built or not map or not cluster or not on() then return end
+      built = true
+      square()
+      function GetMinimapShape() return "SQUARE" end -- other addons ask
+
+      local rim = CreateFrame("Frame", nil, map)
+      rim:SetPoint("TOPLEFT", -13, 13); rim:SetPoint("BOTTOMRIGHT", 13, -8); rim:SetFrameLevel(map:GetFrameLevel() + 6)
+      -- The big frame's corners and sides, cut to fit a small square.
+      local W, H, M, c = 2048, 1024, 150, 62
+      local function piece(l, r, t, b, layer)
+        local x = rim:CreateTexture(nil, "ARTWORK", nil, layer or 0)
+        x:SetTexture(ART .. "ReferenceOrnateBorder.tga"); x:SetTexCoord(l / W, r / W, t / H, b / H)
+        return x
+      end
+      local tl, tr = piece(0, M, 0, M), piece(W - M, W, 0, M)
+      local bl, br = piece(0, M, H - M, H), piece(W - M, W, H - M, H)
+      for x, p in pairs({[tl] = "TOPLEFT", [tr] = "TOPRIGHT", [bl] = "BOTTOMLEFT", [br] = "BOTTOMRIGHT"}) do x:SetSize(c, c); x:SetPoint(p) end
+      local side = piece(M, W - M, 0, 34); side:SetPoint("TOPLEFT", tl, "TOPRIGHT"); side:SetPoint("TOPRIGHT", tr, "TOPLEFT"); side:SetHeight(14)
+      side = piece(M, W - M, H - 24, H); side:SetPoint("BOTTOMLEFT", bl, "BOTTOMRIGHT"); side:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT"); side:SetHeight(10)
+      side = piece(0, 36, M, H - M); side:SetPoint("TOPLEFT", tl, "BOTTOMLEFT"); side:SetPoint("BOTTOMLEFT", bl, "TOPLEFT"); side:SetWidth(15)
+      side = piece(W - 36, W, M, H - M); side:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT"); side:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT"); side:SetWidth(15)
+      local gem = piece(840, 1210, 0, 50, 2); gem:SetPoint("TOP"); gem:SetSize(118, 22)
+
+      local g = CreateFrame("Frame", nil, map)
+      g:SetScale(.3); g:SetFrameLevel(math.max(0, map:GetFrameLevel() - 1)); g:EnableMouse(false)
+      g:SetPoint("TOPLEFT", rim, "TOPLEFT", -100, 100); g:SetPoint("BOTTOMRIGHT", rim, "BOTTOMRIGHT", 100, -100)
+      local t = g:CreateTexture(nil, "BACKGROUND", nil, -8)
+      t:SetAllPoints(); t:SetTexture(ART .. "MidnightOuterAura.tga"); t:SetBlendMode("ADD")
+      if t.SetTextureSliceMargins then t:SetTextureSliceMargins(110, 110, 110, 110) end
+      local r1, g1, b1 = classColor(); t:SetVertexColor(r1, g1, b1, .8)
+
+      -- Drag the frame, any side, to move it.
+      local function handle(p1, p2, w, h, ox, oy)
+        local d = CreateFrame("Frame", nil, rim)
+        d:SetPoint(p1, ox, oy); d:SetPoint(p2, ox, oy)
+        if w then d:SetWidth(w) else d:SetHeight(h) end
+        d:SetFrameLevel(rim:GetFrameLevel() + 2); d:EnableMouse(true); d:RegisterForDrag("LeftButton")
+        d:SetScript("OnDragStart", function(self)
+          if editing() then return end
+          local p = corner(); local x0, y0 = where(p); local mx, my = mouse()
+          moving = true
+          self:SetScript("OnUpdate", function() local x, y = mouse(); keep(p, x0 + x - mx, y0 + y - my) end)
+        end)
+        local function drop(self)
+          self:SetScript("OnUpdate", nil)
+          if not moving then return end
+          moving = false
+          local p = corner(); local x, y = where(p)
+          keep(p, x, y); arrangeGrip()
+        end
+        d:SetScript("OnDragStop", drop); d:SetScript("OnHide", drop)
+        d:SetScript("OnMouseUp", function(_, b)
+          if b ~= "RightButton" or moving then return end
+          GHN.db.mini = nil
+          cluster:SetScale(1)
+          if type(cluster.ApplySystemAnchor) == "function" then pcall(cluster.ApplySystemAnchor, cluster) end
+          arrangeGrip()
+        end)
+        d:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:AddLine("Drag the frame to move the minimap"); GameTooltip:AddLine("Right-click to put it back", 1, 1, 1); GameTooltip:Show() end)
+        d:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      end
+      handle("TOPLEFT", "TOPRIGHT", nil, 16, 0, 2); handle("BOTTOMLEFT", "BOTTOMRIGHT", nil, 10, 0, -2)
+      handle("TOPLEFT", "BOTTOMLEFT", 14, nil, -1, 0); handle("TOPRIGHT", "BOTTOMRIGHT", 14, nil, 1, 0)
+
+      grip = CreateFrame("Button", nil, rim)
+      grip:SetSize(22, 22); grip:SetFrameLevel(rim:GetFrameLevel() + 6); grip:RegisterForClicks("RightButtonUp")
+      grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"); grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+      grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+      grip:SetScript("OnMouseDown", function(self, b)
+        if b ~= "LeftButton" or editing() then return end
+        local p = corner(); local x0, y0 = where(p); local k0 = cluster:GetScale()
+        local fx = p:find("RIGHT") and UIParent:GetWidth() + x0 or x0
+        local fy = p:find("TOP") and UIParent:GetHeight() + y0 or y0
+        local mx, my = mouse()
+        local far = math.max(40, math.sqrt((mx - fx) ^ 2 + (my - fy) ^ 2))
+        local most = math.min(3, UIParent:GetHeight() * .85 / cluster:GetHeight())
+        self:SetScript("OnUpdate", function()
+          local x, y = mouse()
+          keep(p, x0, y0, math.max(.6, math.min(most, k0 * math.sqrt((x - fx) ^ 2 + (y - fy) ^ 2) / far)))
+        end)
+      end)
+      grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+      grip:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+      grip:SetScript("OnClick", function(_, b) if b == "RightButton" then local p = corner(); local x, y = where(p); keep(p, x, y, 1) end end)
+      grip:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:AddLine("Drag to make it bigger or smaller"); GameTooltip:AddLine("Right-click for the usual size", 1, 1, 1); GameTooltip:Show() end)
+      grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+      tab = CreateFrame("Button", nil, map)
+      tab:SetSize(16, 52); tab:SetFrameLevel(map:GetFrameLevel() + 12)
+      fill(tab, BLUE, TRIM, 1)
+      local hi = tab:CreateTexture(nil, "HIGHLIGHT"); hi:SetAllPoints(); hi:SetColorTexture(1, 1, 1, .15)
+      tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal"); tab.text:SetPoint("CENTER")
+      drawer = CreateFrame("Frame", nil, map)
+      drawer:SetFrameStrata("MEDIUM"); drawer:EnableMouse(true); drawer:SetSize(48, 48); drawer:Hide()
+      fill(drawer, NAVY, TRIM, 1)
+      tab:SetScript("OnClick", function() drawer:SetShown(not drawer:IsShown()); GHN:Safe("Minimap", collect); arrangeGrip() end)
+      tab:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:AddLine("Minimap buttons"); GameTooltip:AddLine("Click to open or close the drawer", 1, 1, 1); GameTooltip:Show() end)
+      tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+      hooksecurefunc(cluster, "SetPoint", place)
+      if type(cluster.SetHeaderUnderneath) == "function" then hooksecurefunc(cluster, "SetHeaderUnderneath", function() GHN:Safe("Minimap", loose) end) end
+      place(); collect(); loose(); arrangeGrip()
+      local t2 = 0
+      rim:SetScript("OnUpdate", function(_, dt) t2 = t2 + (dt or 0); if t2 > 4 then t2 = 0; GHN:Safe("Minimap", collect) end end)
+    end
+    local mev = CreateFrame("Frame")
+    pcall(mev.RegisterEvent, mev, "PLAYER_ENTERING_WORLD"); pcall(mev.RegisterEvent, mev, "ADDON_LOADED")
+    mev:SetScript("OnEvent", function(_, e, name)
+      if e == "ADDON_LOADED" then
+        if name == "Blizzard_HybridMinimap" and built then GHN:Safe("Minimap", square) end
+        return
+      end
+      C_Timer.After(1, function() GHN:Safe("Minimap", function() build(); if built then square(); place(); loose(); arrangeGrip() end end) end)
+    end)
+  end
 end
