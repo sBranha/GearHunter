@@ -3076,9 +3076,35 @@ do
             t:SetTextColor(c1[1] + (c2[1] - c1[1]) * u, c1[2] + (c2[2] - c1[2]) * u, c1[3] + (c2[3] - c1[3]) * u)
             strips[n] = {f = f, t = t}
           end
+          -- A shine that sweeps across the letters now and then: the words once
+          -- more in near white, seen only through a narrow soft-edged slit.
+          local shine, SOFT = {}, {.15, .4, .7, .95, .7, .4, .15}
+          for n, alpha in ipairs(SOFT) do
+            local f = CreateFrame("Frame", nil, top); f:SetClipsChildren(true); f:SetFrameLevel(top:GetFrameLevel() + 3); f:Hide()
+            local t = f:CreateFontString(nil, "OVERLAY"); t:SetPoint("CENTER", top, "CENTER"); t:SetTextColor(1, 1, .92, alpha)
+            shine[n] = {f = f, t = t}
+          end
+          local SWEEP, PAUSE, clock = 1.6, 6, 4
+          top:SetScript("OnUpdate", function(self, dt)
+            clock = clock + (dt or 0)
+            if clock > PAUSE + SWEEP then clock = 0 end
+            local k = (clock - PAUSE) / SWEEP
+            local w = self:GetWidth()
+            local slit = math.max(3, w * .012)
+            for n, x in ipairs(shine) do
+              local at = k * (w + slit * #shine) - slit * n
+              local on = k > 0 and at > -slit and at < w
+              x.f:SetShown(on)
+              if on then
+                x.f:ClearAllPoints()
+                x.f:SetPoint("TOPLEFT", self, "TOPLEFT", at, 0); x.f:SetPoint("BOTTOMRIGHT", self, "BOTTOMLEFT", at + slit, 0)
+              end
+            end
+          end)
           stand(top, "nameSpot", {x = math.floor((a:GetWidth() - wide) / 2 + .5), y = 12, size = 1}, "TOPLEFT", wide, high, function(q)
             local size = math.max(8, math.floor(base * q.size + .5))
             letter(under, size, "THICKOUTLINE")
+            for _, x in ipairs(shine) do letter(x.t, size, "") end
             -- The letters fill about the middle three quarters of their line.
             local tall, all = size * .78 / STRIPS, high * q.size
             for n, x in ipairs(strips) do
