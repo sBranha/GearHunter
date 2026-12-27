@@ -98,13 +98,20 @@ local function canUse(link, class, who)
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local minLevel = select(5, call(getInfo, link))
   minLevel = plain(minLevel)
+  -- The game's own word on it: class-only and race-only pieces.
+  if not who and C_PlayerInfo and C_PlayerInfo.CanUseItem then
+    local id = plain((call(getInstant, link)))
+    if id and plain((call(C_PlayerInfo.CanUseItem, id))) == false then return nil end
+  end
   local level = who and who.level or (not who and UnitLevel and UnitLevel("player")) or 0
   if minLevel and minLevel > level then return nil end
   return equipLoc
 end
 
 -- Every item in your bags that beats what you wear: {link, slot, gain, level}.
-function GHN:FindBagUpgrades()
+-- more = other containers to look in too (the open bank). Second result is
+-- true while something there is still loading.
+function GHN:FindBagUpgrades(more)
   local out = {}
   local class = UnitClass and select(2, UnitClass("player"))
   if not class or not (C_Container and C_Container.GetContainerNumSlots) then return out end
@@ -124,18 +131,30 @@ function GHN:FindBagUpgrades()
       self._bagRetry = true
       C_Timer.After(3, function() self._bagRetry = nil; pcall(GHN.CheckBagUpgrades, GHN) end)
     end
-    return out
+    return out, true
   end
-  local offhandIsWeapon = false
+  local offhandIsWeapon, twoHander = false, false
   do
+    local getLoc = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    local mainLoc = plain(select(4, call(getLoc, GetInventoryItemLink and GetInventoryItemLink("player", 16) or 0)))
+    twoHander = equipped[17] == 0 and (mainLoc == "INVTYPE_2HWEAPON" or mainLoc == "INVTYPE_RANGED" or mainLoc == "INVTYPE_RANGEDRIGHT")
     local link = GetInventoryItemLink and GetInventoryItemLink("player", 17)
     local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
     local _, _, _, _, _, cid = call(getInstant, link or 0)
     offhandIsWeapon = plain(cid) == 2
   end
-  for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
+  local where, waiting = {}, false
+  for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do where[#where + 1] = bag end
+  for _, bag in ipairs(more or {}) do where[#where + 1] = bag end
+  for _, bag in ipairs(where) do
     for i = 1, call(C_Container.GetContainerNumSlots, bag) or 0 do
       local link = plain(call(C_Container.GetContainerItemLink, bag, i))
+      if more and link and C_Item and C_Item.IsItemDataCachedByID then
+        local id = plain((call(C_Item.GetItemInfoInstant or GetItemInfoInstant, link)))
+        if id and plain(call(C_Item.IsItemDataCachedByID, id)) == false then
+          waiting = true; call(C_Item.RequestLoadItemDataByID, id); link = nil
+        end
+      end
       local loc = link and canUse(link, class)
       if loc then
         local lvl = ilvl(link)
@@ -144,7 +163,8 @@ function GHN:FindBagUpgrades()
         -- Compare with the weakest of the slots it can go in.
         local target, worst
         for _, s in ipairs(slots) do
-          if not worst or equipped[s] < worst then target, worst = s, equipped[s] end
+          -- With a two-hander the off hand is meant to be empty.
+          if not (s == 17 and twoHander) and (not worst or equipped[s] < worst) then target, worst = s, equipped[s] end
         end
         if lvl and worst and lvl > worst then
           out[#out + 1] = {link = link, slot = target, gain = lvl - worst, level = lvl, bag = bag, index = i}
@@ -184,7 +204,7 @@ function GHN:FindBagUpgrades()
   end
   out = rest
   table.sort(out, function(a, b) return a.gain > b.gain end)
-  return out
+  return out, waiting
 end
 
 local alerted = {}
@@ -2827,6 +2847,114 @@ do
       panel:SetHeight(top + (shown > 0 and shown * CELL + 8 or 0))
     end
 
+    -- Upgrades waiting in the bank: when it opens, the pieces in your bank and
+    -- Warband bank that you can wear and that beat what you have on.
+    local up, ups, upRows, upMarks, upSaid, upStale, upTries = nil, {}, {}, {}, false, true, 0
+    local function upOn() return GHN.db and GHN:AlertOption("bankUpgrades") end
+    local function findUps()
+      local bags, tabOf = {}, {}
+      for _, kind in ipairs({"Character", "Account"}) do
+        for _, tab in ipairs(tabsOf(kind)) do bags[#bags + 1] = tab.id; tabOf[tab.id] = {kind = kind, n = tab.n} end
+      end
+      local list, waiting = GHN:FindBagUpgrades(bags)
+      ups = {}
+      local perSlot = {}
+      for _, u in ipairs(list) do -- best first: one for each slot, two for rings, trinkets and one-handers
+        local key = PAIRED[u.slot] and ((u.slot <= 12 and "ring") or (u.slot <= 14 and "trinket") or "hands") or u.slot
+        perSlot[key] = (perSlot[key] or 0) + 1
+        if perSlot[key] <= (PAIRED[u.slot] and 2 or 1) and tabOf[u.bag] and #ups < 8 then
+          u.tab = tabOf[u.bag]; ups[#ups + 1] = u
+        end
+      end
+      return waiting
+    end
+    local function placePanels()
+      if not panel then return end
+      panel:ClearAllPoints()
+      if up and up:IsShown() then panel:SetPoint("TOPLEFT", up, "BOTTOMLEFT", 0, -10)
+      else panel:SetPoint("TOPLEFT", BankFrame, "BOTTOMLEFT", 0, -40) end
+    end
+    local function paintUps()
+      for i = 1, math.max(#ups, #upRows) do
+        local u, r = ups[i], upRows[i]
+        if u and not r then
+          r = CreateFrame("Button", nil, up); r:SetSize(350, 32); upRows[i] = r
+          r:SetPoint("TOPLEFT", 14 + (i - 1) % 2 * 360, -38 - math.floor((i - 1) / 2) * 35)
+          local bg = r:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(unpack(DARK))
+          local hi = r:CreateTexture(nil, "HIGHLIGHT"); hi:SetAllPoints(); hi:SetColorTexture(1, 1, 1, .08)
+          r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(28, 28); r.icon:SetPoint("LEFT", 2, 0); r.icon:SetTexCoord(.07, .93, .07, .93)
+          r.name = text(r, "GameFontNormal", 1, 1, 1); r.name:SetPoint("TOPLEFT", 36, -2); r.name:SetWidth(222); r.name:SetJustifyH("LEFT")
+          r.gain = text(r, "GameFontHighlightSmall", .4, 1, .5); r.gain:SetPoint("BOTTOMLEFT", 36, 3); r.gain:SetWidth(222); r.gain:SetJustifyH("LEFT")
+          r.out = button(r, 80, 22, "Take out"); r.out:SetPoint("RIGHT", -4, 0)
+          r.out:SetScript("OnClick", function() if r.u and not job then GHN:Safe("Bank upgrades", function() take({{bag = r.u.bag, slot = r.u.index, id = r.id}}, "the bank") end) end end)
+          r:SetScript("OnEnter", function(self) if self.u then GameTooltip:SetOwner(self, "ANCHOR_TOP"); pcall(GameTooltip.SetHyperlink, GameTooltip, self.u.link); GameTooltip:Show() end end)
+          r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+        if r then
+          r.u = u
+          if u then
+            local id, _, _, _, icon = call((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, u.link)
+            r.id = plain(id); r.icon:SetTexture(plain(icon)); r.name:SetText(u.link)
+            r.gain:SetText(("+%d item levels, %s   |cffb8c8d8%s, tab %d|r"):format(u.gain, SLOT_NAME[u.slot] or "?", u.tab.kind == "Account" and "Warband bank" or "Bank", u.tab.n))
+          end
+          r:SetShown(u ~= nil)
+        end
+      end
+      up.head:SetText(#ups == 1 and "You have an upgrade in here" or ("You have %d upgrades in here"):format(#ups))
+      up:SetHeight(44 + math.ceil(#ups / 2) * 35); up:SetShown(#ups > 0)
+      placePanels()
+    end
+    local function markUps(b) -- the same green glow and arrow as in your bags
+      local want = {}
+      for _, u in ipairs(upOn() and ups or {}) do want[u.bag * 1000 + u.index] = true end
+      if not b.EnumerateValidItems then return end
+      for x, y in b:EnumerateValidItems() do
+        local btn = type(x) == "table" and x or y
+        if type(btn) == "table" and btn.GetBankTabID then
+          local yes = want[(plain(btn:GetBankTabID()) or 0) * 1000 + (plain(btn:GetContainerSlotID()) or 0)]
+          if yes then
+            local m = markFor(btn); upMarks[btn] = true
+            if not m:IsShown() then m:Show(); m.anim:Play() end
+          elseif upMarks[btn] then upMarks[btn] = nil; marks[btn].anim:Stop(); marks[btn]:Hide() end
+        end
+      end
+    end
+    local function buildUps()
+      up = CreateFrame("Frame", nil, BankFrame)
+      up:SetPoint("TOPLEFT", BankFrame, "BOTTOMLEFT", 0, -40); up:SetSize(WIDE, 80); up:EnableMouse(true)
+      fill(up, NAVY, {.3, 1, .45, 1}, 2)
+      up.head = text(up, "GameFontNormalLarge", .45, 1, .55); up.head:SetPoint("TOPLEFT", 14, -10)
+      local note = text(up, "GameFontHighlightSmall", .7, .8, .9); note:SetPoint("TOPRIGHT", -14, -14); note:SetText("Only gear this character can wear")
+      up:Hide()
+      -- The list hides itself when it is empty, so something else keeps time.
+      local t, watch = 0, CreateFrame("Frame", nil, BankFrame)
+      watch:SetScript("OnUpdate", function(_, dt)
+        t = t + (dt or 0)
+        if t < .4 then return end
+        t = 0
+        GHN:Safe("Bank upgrades", function()
+          if job and not (panel and panel:IsVisible()) then step() end
+          local b = open()
+          if not b then return end
+          if upStale and not job then
+            upStale = false
+            if upOn() then upStale = findUps() else ups = {} end
+            upTries = upStale and upTries + 1 or 0
+            if upTries > 25 then upStale, upTries = false, 0 end -- something that never loads: show the rest
+            paintUps()
+            if not upStale and not upSaid and #ups > 0 then
+              upSaid = true
+              local line = #ups == 1 and "There's an upgrade for you in the bank" or ("There are %d upgrades for you in the bank"):format(#ups)
+              if opt("alertChat") then say("|cff55ff77" .. line .. ".|r") end
+              if opt("alertBanner") and RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo then RaidNotice_AddMessage(RaidWarningFrame, line, ChatTypeInfo["RAID_WARNING"]) end
+              if opt("alertSound") and PlaySound and SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST then pcall(PlaySound, SOUNDKIT.UI_EPICLOOT_TOAST) end
+            end
+          end
+          markUps(b)
+        end)
+      end)
+    end
+
     -- The bank window itself, in the same clothes. Only paint, and the tabs
     -- down the side move out past the frame.
     local BW, pages = nil, {}
@@ -3439,11 +3567,13 @@ do
     pev:SetScript("OnEvent", function() C_Timer.After(0, function() GHN:Safe("Mailbox look", dressMail) end) end)
 
     local bev = CreateFrame("Frame")
-    for _, e in ipairs({"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BAG_UPDATE_DELAYED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "PLAYERBANKSLOTS_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
+    for _, e in ipairs({"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BAG_UPDATE_DELAYED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "PLAYERBANKSLOTS_CHANGED",
+      "PLAYER_EQUIPMENT_CHANGED", "PLAYER_SPECIALIZATION_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
     bev:SetScript("OnEvent", function(_, e)
+      upStale = true
       if e == "BANKFRAME_CLOSED" then
         if job then finish("The bank closed.") end
-        picked = nil
+        picked, upSaid = nil, false
         return
       end
       if e == "BANKFRAME_OPENED" then
@@ -3454,6 +3584,7 @@ do
             if panel then panel:Show(); panel.stale = true end
           end)
           GHN:Safe("Bank look", dressBank)
+          GHN:Safe("Bank upgrades", function() if not up and BankFrame and upOn() then buildUps() end placePanels() end)
         end)
       elseif panel then panel.stale = true end
     end)
