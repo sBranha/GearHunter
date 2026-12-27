@@ -3051,7 +3051,8 @@ do
           end
           title:SetText("")
           -- The guild's name across the top in gold, light above and dark below:
-          -- the same words over and over, each showing only its own thin strip.
+          -- the same words over and over, each from a little lower down than the last.
+          -- They all wear the same outline, or the letters would not line up.
           local FANCY, PLAIN = "Interface\\AddOns\\GearHunterNavigator\\Fonts\\CinzelDecorative-Bold.ttf", STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
           local words = guild or ""
           -- That lettering has no Cyrillic, Korean or Chinese in it.
@@ -3068,7 +3069,7 @@ do
           base = base + 1
           local wide, high, STRIPS, strips = math.ceil(under:GetStringWidth()) + 12, base + 10, 14, {}
           for n = 1, STRIPS do
-            local f = CreateFrame("Frame", nil, top); f:SetClipsChildren(true)
+            local f = CreateFrame("Frame", nil, top); f:SetClipsChildren(true); f:SetFrameLevel(top:GetFrameLevel() + n)
             local t = f:CreateFontString(nil, "OVERLAY"); t:SetPoint("CENTER", top, "CENTER")
             local k = (n - 1) / (STRIPS - 1) -- cream, then gold, then bronze
             local c1, c2, u = {1, .95, .72}, {1, .76, .22}, k * 2
@@ -3080,7 +3081,7 @@ do
           -- more in near white, seen only through a narrow soft-edged slit.
           local shine, SOFT = {}, {.15, .4, .7, .95, .7, .4, .15}
           for n, alpha in ipairs(SOFT) do
-            local f = CreateFrame("Frame", nil, top); f:SetClipsChildren(true); f:SetFrameLevel(top:GetFrameLevel() + 3); f:Hide()
+            local f = CreateFrame("Frame", nil, top); f:SetClipsChildren(true); f:SetFrameLevel(top:GetFrameLevel() + STRIPS + 1); f:Hide()
             local t = f:CreateFontString(nil, "OVERLAY"); t:SetPoint("CENTER", top, "CENTER"); t:SetTextColor(1, 1, .92, alpha)
             shine[n] = {f = f, t = t}
           end
@@ -3104,16 +3105,15 @@ do
           stand(top, "nameSpot", {x = math.floor((a:GetWidth() - wide) / 2 + .5), y = 12, size = 1}, "TOPLEFT", wide, high, function(q)
             local size = math.max(8, math.floor(base * q.size + .5))
             letter(under, size, "THICKOUTLINE")
-            for _, x in ipairs(shine) do letter(x.t, size, "") end
+            for _, x in ipairs(shine) do letter(x.t, size, "THICKOUTLINE") end
             -- The letters fill about the middle three quarters of their line.
             local tall, all = size * .78 / STRIPS, high * q.size
             for n, x in ipairs(strips) do
-              letter(x.t, size, "")
+              letter(x.t, size, "THICKOUTLINE")
               x.f:ClearAllPoints()
               local y = (STRIPS / 2 - n + .5) * tall
-              local first, last = n == 1, n == STRIPS
-              x.f:SetPoint("TOPLEFT", top, "LEFT", 0, first and all or y + tall / 2)
-              x.f:SetPoint("BOTTOMRIGHT", top, "RIGHT", 0, last and -all or y - tall / 2)
+              x.f:SetPoint("TOPLEFT", top, "LEFT", 0, n == 1 and all or y + tall / 2)
+              x.f:SetPoint("BOTTOMRIGHT", top, "RIGHT", 0, -all)
             end
           end)
         end
