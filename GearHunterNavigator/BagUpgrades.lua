@@ -3292,63 +3292,32 @@ do
         if not skip then hide(x) end
       end
     end
-    -- A mailbox of your own people's beside the window. It sways, and while you
-    -- have mail, letters hop out of it. Click it
-    -- for the next kind of mailbox; the one you stop on is remembered.
+    -- Your side's mailbox stands on top of the window, its foot behind it. It
+    -- sways, and while you have mail, letters hop out of it. Click it for a
+    -- spin and a whole burst.
     local postbox
-    local BOXES = {
-      {"Human", 199999}, {"Dwarf", 199993}, {"Night Elf", 200004}, {"Gnome", 199996}, {"Draenei", 192464}, {"Worgen", 305385},
-      {"Pandaren", 522116}, {"Orc", 200007}, {"Undead", 200014}, {"Tauren", 200010}, {"Troll", 200012}, {"Blood Elf", 199991},
-      {"Goblin", 307306}, {"Dalaran", 242720}, {"Northrend", 194956}, {"Northrend snow", 200002}, {"Wolvar", 200015}, {"Tuskarr", 195340},
-      {"Uldum", 510932}, {"Jinyu", 631020}, {"Mantid", 651301}, {"Alliance garrison", 944905}, {"Horde garrison", 944934},
-      {"Orc clans", 894240}, {"Draenor draenei", 1029006}, {"Druid", 1243526}, {"Val'sharah", 1096773}, {"Suramar", 1405577},
-      {"Nightfallen", 1455386}, {"Highmountain", 1253823}, {"Blue dragon", 1470668}, {"Lightforged", 1689683}, {"Kul Tiras", 1983460},
-      {"Zandalari", 1674999}, {"Voldun", 2055774}, {"Tortollan", 1992950}, {"Vulpera", 2012204}, {"Mechagon", 2984262}, {"Valkyr", 3022976},
-      {"Fae", 3036107}, {"Vampire", 3056530}, {"Broker", 3386357}, {"Necrolord", 3592697},
-      {"Dragon Isles tuskarr", 3857168}, {"Dragon", 4221519}, {"Centaur", 4524377}, {"Reliquary", 4528485}, {"Explorers' League", 4535419},
-      {"Niffen", 5099933}, {"Earthen", 5151910}, {"Nerubian", 5201691}, {"Arathi", 5210677}, {"Undermine", 5689821}, {"Haranir", 6310377},
-      {"Silvermoon", 6009492}, {"Amani", 6163855}, {"Void Elf", 6861008}}
-    -- Which one your people start with.
-    local MINE = {Human = "Human", Dwarf = "Dwarf", NightElf = "Night Elf", Gnome = "Gnome", Draenei = "Draenei", Worgen = "Worgen", Pandaren = "Pandaren",
-      Orc = "Orc", Scourge = "Undead", Tauren = "Tauren", Troll = "Troll", BloodElf = "Blood Elf", Goblin = "Goblin", Nightborne = "Nightfallen",
-      HighmountainTauren = "Highmountain", VoidElf = "Void Elf", LightforgedDraenei = "Lightforged", ZandalariTroll = "Zandalari", KulTiran = "Kul Tiras",
-      DarkIronDwarf = "Dwarf", Vulpera = "Vulpera", MagharOrc = "Orc clans", Mechagnome = "Mechagon", Dracthyr = "Dragon", EarthenDwarf = "Earthen"}
-    local function buildPostbox(a, letter)
+    local BOXES = {Alliance = {model = 944905, x = -264, y = 365}, Horde = {model = 944934, x = -270, y = 350}} -- the garrison ones
+    local function buildPostbox(a)
       local ok, m = pcall(CreateFrame, "PlayerModel", "GearHunterPostbox", a)
       if not ok or not m then return end
-      -- TEMPORARY, until the spot is picked: drag, wheel, Shift and wheel.
-      local ARRANGING = true
-      local spot = {x = 14, y = 0, size = 1, turn = 0}
-      if ARRANGING then GHN.db.postSpot = GHN.db.postSpot or spot; spot = GHN.db.postSpot end
+      GHN.db.postSpot, GHN.db.postbox = nil, nil -- from when these were picked
+      local spot = BOXES[plain((UnitFactionGroup("player"))) or ""] or BOXES.Alliance
       m.own = .75 -- like the guild bank's character: the space it fills changes, its scale doesn't
       m:SetIgnoreParentScale(true); m:SetScale(m.own)
-      m.px, m.py, m.pz = 0, 0, 0
       local SIDE = 90
       -- At the very back: the window covers whatever overlaps it.
       if a:GetFrameLevel() < 12 then a:SetFrameLevel(12) end
       m:SetFrameLevel(a:GetFrameLevel() - 10)
-      local note = ARRANGING and m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      if note then note:SetPoint("BOTTOM", m, "TOP", 0, 2) end
       function m:Fit()
         local k = a:GetEffectiveScale() / self.own
-        local side = letter and letter:IsShown() and letter or a -- the letter you open takes its place, so it steps over
-        -- Some are wide: SIDE is room to spare on the left and right, which takes no clicks.
-        self:SetSize((200 + 2 * SIDE) * spot.size * k, 280 * spot.size * k)
-        self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", (spot.x - SIDE * spot.size) * k, spot.y * k)
-        self:SetHitRectInsets(SIDE * spot.size * k, SIDE * spot.size * k, 0, 0)
-        if note then note:SetText(("%s\n%d, %d, %.2f, %d"):format(self.what or "", spot.x, spot.y, spot.size, spot.turn)) end
+        -- SIDE is room to spare on the left and right, which takes no clicks.
+        self:SetSize((200 + 2 * SIDE) * k, 280 * k)
+        self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", a, "BOTTOMRIGHT", (spot.x - SIDE) * k, spot.y * k)
+        self:SetHitRectInsets((SIDE + 25) * k, (SIDE + 25) * k, 0, 0)
       end
       function m:Load()
-        local n = GHN.db.postbox -- the one you picked
-        if not BOXES[n or 0] then
-          local _, race = UnitRace("player")
-          local want = MINE[plain(race) or ""] or (UnitFactionGroup("player") == "Horde" and "Orc" or "Human")
-          for k, b in ipairs(BOXES) do if b[1] == want then n = k end end
-        end
-        self.at, self.what = n, ("%s, %d of %d"):format(BOXES[n][1], n, #BOXES)
-        pcall(self.SetModel, self, BOXES[n][2]); pcall(self.SetPosition, self, self.px, self.py, self.pz)
+        pcall(self.SetModel, self, spot.model); pcall(self.SetPosition, self, 0, 0, 0)
         pcall(self.SetModelScale, self, .86) -- so nothing touches the edge
-        self:Fit()
       end
       local letters, now, nextOne, spin = {}, 0, 1, 0
       for n = 1, 6 do
@@ -3367,7 +3336,7 @@ do
       m:SetScript("OnUpdate", function(self, dt)
         dt = math.min(dt or 0, .1); now = now + dt
         spin = math.max(0, spin - dt)
-        pcall(self.SetFacing, self, math.rad(spot.turn) + .32 * math.sin(now * .9) + (spin / 1.2) ^ 2 * math.pi * 2)
+        pcall(self.SetFacing, self, .32 * math.sin(now * .9) + (spin / 1.2) ^ 2 * math.pi * 2)
         nextOne = nextOne - dt
         if nextOne <= 0 then
           nextOne = 1.3 + math.random() * 1.6
@@ -3392,32 +3361,12 @@ do
         end
       end)
       m:EnableMouse(true)
-      m:SetScript("OnMouseUp", function(self, b)
-        if self.dragged then return end
-        GHN.db.postbox = ((self.at or 1) - 1 + (b == "RightButton" and -1 or 1)) % #BOXES + 1
-        self:Load(); spin = 1.2
+      m:SetScript("OnMouseUp", function()
+        spin = 1.2
         for n = 1, 5 do C_Timer.After(n * .12, hop) end
       end)
-      if ARRANGING then
-        m:SetMovable(true); m:EnableMouseWheel(true); m:RegisterForDrag("LeftButton")
-        m:SetScript("OnDragStart", function(self) self.dragged = true; self:StartMoving() end)
-        m:SetScript("OnDragStop", function(self)
-          self.dragged = nil; self:StopMovingOrSizing(); self:SetUserPlaced(false)
-          local side = letter and letter:IsShown() and letter or a
-          local mk, sk, ak = self:GetEffectiveScale(), side:GetEffectiveScale(), a:GetEffectiveScale()
-          local x, y, sx, sy = self:GetLeft(), self:GetBottom(), side:GetRight(), side:GetBottom()
-          if x and y and sx and sy then spot.x, spot.y = math.floor((x * mk - sx * sk) / ak + SIDE * spot.size + .5), math.floor((y * mk - sy * sk) / ak + .5) end
-          self:Fit()
-        end)
-        m:SetScript("OnMouseWheel", function(self, d)
-          if IsShiftKeyDown() then spot.turn = (spot.turn + d * 5 + 180) % 360 - 180 else spot.size = math.max(.3, math.min(3, spot.size + d * .05)) end
-          self:Fit()
-        end)
-      end
       m:SetScript("OnShow", function(self) self:Fit(); self:Load() end)
-      if letter then
-        letter:HookScript("OnShow", function() m:Fit() end); letter:HookScript("OnHide", function() m:Fit() end)
-      end
+      a:SetClampRectInsets(0, 0, 200, 0) -- room for it at the top of the screen
       m:Fit(); m:Load()
       return m
     end
@@ -3485,7 +3434,7 @@ do
       if MailFrameTab1 then MailFrameTab1:ClearAllPoints(); MailFrameTab1:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 10, -16) end
       if MailFrameTab2 then MailFrameTab2:ClearAllPoints(); MailFrameTab2:SetPoint("LEFT", MailFrameTab1, "RIGHT", 8, 0) end
       PW.paintScene(); PW.place()
-      if not postbox then GHN:Safe("Mailbox", function() postbox = buildPostbox(a, letter) end) end
+      if not postbox then GHN:Safe("Mailbox", function() postbox = buildPostbox(a) end) end
     end
     local pev = CreateFrame("Frame")
     pcall(pev.RegisterEvent, pev, "MAIL_SHOW")
