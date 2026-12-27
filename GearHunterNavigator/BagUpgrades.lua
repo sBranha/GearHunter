@@ -2954,16 +2954,22 @@ do
           if made and me and me.TryOn then
             me:SetFrameLevel(a:GetFrameLevel() + 420)
             -- Where he stands, from the window's bottom left corner, and his size.
-            local spot = {x = -260, y = -10, size = 1}
+            local spot = {x = -260, y = -10, size = 1, pose = 1}
             -- TEMPORARY, until the spot is picked: drag him to move him, roll
             -- the wheel to resize him. The numbers under him go in the line above.
             local arranging = true
+            -- name, the game's number for it, and whether it is held
+            local POSES = {{"Wave", 67}, {"Cheer", 68}, {"Flex", 82}, {"Salute", 113}, {"Point", 84}, {"Clap", 80}, {"Roar", 74},
+              {"Laugh", 70}, {"Bow", 66}, {"Nod yes", 185}, {"Shake no", 186}, {"Shout", 81}, {"Talk", 60}, {"Blow a kiss", 76}, {"Shy", 83},
+              {"Beg", 79}, {"Cry", 77}, {"Rude", 73}, {"Chicken", 78}, {"Dance", 69, true}, {"Kneel", 75, true}, {"Sit", 72, true},
+              {"Sleep", 71, true}, {"Just stand", 0, true}}
+            local function pose() local q = arranging and GHN.db.tabardSpot or spot; return POSES[q.pose or 1] or POSES[1] end
             local note = me:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); note:SetPoint("TOP", me, "BOTTOM", 0, -2)
             local function stand()
               local q = arranging and GHN.db.tabardSpot or spot
               me:SetSize(270 * q.size, 420 * q.size)
               me:ClearAllPoints(); me:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", q.x, q.y)
-              note:SetText(arranging and ("Drag me   %d, %d, %.2f"):format(q.x, q.y, q.size) or "")
+              note:SetText(arranging and ("%s   (right-click: next pose)\n%d, %d, %.2f, %d"):format(pose()[1], q.x, q.y, q.size, q.pose or 1) or "")
             end
             if arranging then
               GHN.db.tabardSpot = GHN.db.tabardSpot or {x = spot.x, y = spot.y, size = spot.size}
@@ -2976,15 +2982,19 @@ do
                 if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
                 stand()
               end)
+              me:SetScript("OnMouseUp", function(self, b)
+                if b ~= "RightButton" then return end
+                q.pose = (q.pose or 1) % #POSES + 1
+                stand(); self:Wave()
+              end)
               me:SetScript("OnMouseWheel", function(_, d) q.size = math.max(.3, math.min(2, q.size + d * .05)); stand() end)
             end
             stand()
-            -- The game has no thumbs-up move, so they wave: when you open the
-            -- bank, and again now and then.
-            function me:Wave() self.rest = nil; pcall(self.SetAnimation, self, 67) end
+            -- They do their pose when you open the bank, and again now and then.
+            function me:Wave() self.rest = nil; pcall(self.SetAnimation, self, pose()[2]) end
             pcall(me.SetScript, me, "OnAnimFinished", function(self)
-              if self.rest then return end
-              self.rest = 8; pcall(self.SetAnimation, self, 0)
+              if self.rest or pose()[3] then return end
+              self.rest = arranging and 2 or 8; pcall(self.SetAnimation, self, 0)
             end)
             me:SetScript("OnUpdate", function(self, dt)
               if not self.rest then return end
