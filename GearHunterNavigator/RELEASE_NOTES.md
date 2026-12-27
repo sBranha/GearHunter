@@ -4,6 +4,7 @@
 - Take out pulls everything from that expansion into your bags, or click one thing to take only that. It stops when your bags are full, and you can stop it yourself.
 - Your bank, Warband bank and guild bank have the Gear Hunter look. Drag the top to move the window and the corner to resize it. Tabs with no picture show their number.
 - Drag the corner of the world map to make the map any size. The quest list beside it stays the same size.
+- The mailbox has the Gear Hunter look too. Your guild bank shows your guild's tabard, with its name in an arch over it.
 - A square minimap in the Gear Hunter frame. Drag its frame to move it and its corner to resize it. The little buttons around it go in a drawer on the side.
 - The Quests, Events and Map Legend icons stick out past the map's frame.
 - The scenes beside the big map are sharper.

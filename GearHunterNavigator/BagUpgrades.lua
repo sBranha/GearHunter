@@ -1878,6 +1878,23 @@ do
     if col then return col.r, col.g, col.b end
     return .52, .81, 1
   end
+  -- The big frame's corners and sides, cut to fit a small window.
+  local function ornate(rim)
+    local W, H, M, c = 2048, 1024, 150, 62
+    local function piece(l, r, t, b, layer)
+      local x = rim:CreateTexture(nil, "ARTWORK", nil, layer or 0)
+      x:SetTexture(ART .. "ReferenceOrnateBorder.tga"); x:SetTexCoord(l / W, r / W, t / H, b / H)
+      return x
+    end
+    local tl, tr = piece(0, M, 0, M), piece(W - M, W, 0, M)
+    local bl, br = piece(0, M, H - M, H), piece(W - M, W, H - M, H)
+    for x, p in pairs({[tl] = "TOPLEFT", [tr] = "TOPRIGHT", [bl] = "BOTTOMLEFT", [br] = "BOTTOMRIGHT"}) do x:SetSize(c, c); x:SetPoint(p) end
+    local side = piece(M, W - M, 0, 34); side:SetPoint("TOPLEFT", tl, "TOPRIGHT"); side:SetPoint("TOPRIGHT", tr, "TOPLEFT"); side:SetHeight(14)
+    side = piece(M, W - M, H - 24, H); side:SetPoint("BOTTOMLEFT", bl, "BOTTOMRIGHT"); side:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT"); side:SetHeight(10)
+    side = piece(0, 36, M, H - M); side:SetPoint("TOPLEFT", tl, "BOTTOMLEFT"); side:SetPoint("BOTTOMLEFT", bl, "TOPLEFT"); side:SetWidth(15)
+    side = piece(W - 36, W, M, H - M); side:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT"); side:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT"); side:SetWidth(15)
+    local gem = piece(840, 1210, 0, 50, 2); gem:SetPoint("TOP"); gem:SetSize(118, 22)
+  end
   -- Everything that makes a window Gear Hunter: scene, frame, name, sparks, a
   -- bar to drag it by and a corner to resize it. o.key names its saved place.
   local function window(a, o)
@@ -1967,7 +1984,12 @@ do
     over:SetPoint("TOPLEFT", a, "TOPLEFT", -17, 17); over:SetPoint("BOTTOMRIGHT", a, "BOTTOMRIGHT", 17, -17)
     over:SetFrameLevel((o.front or a):GetFrameLevel() + 400); over:EnableMouse(false)
     local halo = glow(o.back or a, 80, 1)
-    local edge = over:CreateTexture(nil, "BORDER"); edge:SetAllPoints(); edge:SetTexture(ART .. "ReferenceOrnateBorder.tga")
+    if o.small then
+      over:SetPoint("TOPLEFT", a, "TOPLEFT", -13, 13); over:SetPoint("BOTTOMRIGHT", a, "BOTTOMRIGHT", 13, -8)
+      ornate(over)
+    else
+      local edge = over:CreateTexture(nil, "BORDER"); edge:SetAllPoints(); edge:SetTexture(ART .. "ReferenceOrnateBorder.tga")
+    end
 
     -- The name, with a light that runs across it.
     local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -3011,6 +3033,81 @@ do
       C_Timer.After(0, function() if not GW then GHN:Safe("Guild bank look", dressGuild) end end)
     end)
 
+    -- The mailbox: the inbox, the page you write on and the letter you open.
+    -- Letters stay on paper, so they read the way they always did.
+    local PW, ppages = nil, {}
+    local function strip(f, ...) -- hide a frame's own textures
+      local keep = {...}
+      for _, x in ipairs({f:GetRegions()}) do
+        local skip = not x:IsObjectType("Texture")
+        for _, k in ipairs(keep) do if x == k then skip = true end end
+        if not skip then hide(x) end
+      end
+    end
+    local function dressMail()
+      local a, letter = MailFrame, OpenMailFrame
+      if not a or not GHN.db or not GHN:AlertOption("mailLook") then return end
+      if not PW then
+        for _, f in ipairs({a, letter or false}) do
+          if f then
+            strip(f)
+            for _, k in ipairs({"NineSlice", "Bg", "TopTileStreaks", "PortraitContainer", "portrait", "Inset"}) do hide(f[k]) end
+            fill(f, NAVY, TRIM, 2)
+            local title = f.TitleContainer and f.TitleContainer.TitleText
+            if title then title:SetTextColor(1, .79, .36) end
+          end
+        end
+        PW = window(a, {key = "mail", scale = 1.15, wide = 290, inline = true, plain = true, small = true, top = 34,
+          tall = function() return a:GetHeight() + 58 end, resized = function() if letter then letter:SetScale(a:GetScale()) end end,
+          home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
+        a:SetScale(tonumber(GHN.db.mailScale) or 1.15)
+        hide(InboxFrameBg)
+        if SendMailFrame then strip(SendMailFrame, SendMailErrorCoin) end
+        hide(SendMailMoneyInset)
+        for n = 1, 7 do
+          local row = _G["MailItem" .. n]
+          if row then
+            strip(row)
+            fill(row, PANEL, STEEL, 1, 0, -1, 4, 1)
+            hide(_G["MailItem" .. n .. "ButtonSlot"])
+          end
+        end
+        for _, k in ipairs({"SendMailNameEditBox", "SendMailSubjectEditBox"}) do
+          local box = _G[k]
+          if box then
+            for _, side in ipairs({"Left", "Middle", "Right"}) do hide(_G[k .. side]) end
+            fill(box, {.01, .02, .035, 1}, STEEL, 1, -8, -1, 6, 1)
+          end
+        end
+        press(OpenAllMail, nil, PW); press(SendMailCancelButton, nil, PW); press(SendMailMailButton, nil, PW)
+        press(MailFrameTab1, true, PW, ppages); press(MailFrameTab2, true, PW, ppages)
+        if letter then
+          local rim = CreateFrame("Frame", nil, letter)
+          rim:SetPoint("TOPLEFT", -13, 13); rim:SetPoint("BOTTOMRIGHT", 13, -8); rim:SetFrameLevel(letter:GetFrameLevel() + 400); rim:EnableMouse(false)
+          ornate(rim); PW.glow(letter, 60, .9)
+          for _, b in ipairs({OpenMailReportSpamButton or false, OpenMailCancelButton or false, OpenMailDeleteButton or false, OpenMailReplyButton or false}) do press(b, nil, PW) end
+          letter:HookScript("OnShow", function() letter:SetScale(a:GetScale()) end)
+          letter:SetScale(a:GetScale())
+        end
+        local t, watch = 0, CreateFrame("Frame", nil, a)
+        watch:SetScript("OnUpdate", function(_, dt)
+          t = t + (dt or 0)
+          if t < .15 then return end
+          t = 0
+          for tab, q in pairs(ppages) do
+            local on = tab.LeftActive and tab.LeftActive:IsShown()
+            q.bg:SetColorTexture(unpack(on and BLUE or DARK)); q.halo:SetShown(on == true)
+          end
+        end)
+      end
+      if MailFrameTab1 then MailFrameTab1:ClearAllPoints(); MailFrameTab1:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 10, -16) end
+      if MailFrameTab2 then MailFrameTab2:ClearAllPoints(); MailFrameTab2:SetPoint("LEFT", MailFrameTab1, "RIGHT", 8, 0) end
+      PW.paintScene(); PW.place()
+    end
+    local pev = CreateFrame("Frame")
+    pcall(pev.RegisterEvent, pev, "MAIL_SHOW")
+    pev:SetScript("OnEvent", function() C_Timer.After(0, function() GHN:Safe("Mailbox look", dressMail) end) end)
+
     local bev = CreateFrame("Frame")
     for _, e in ipairs({"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BAG_UPDATE_DELAYED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "PLAYERBANKSLOTS_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
     bev:SetScript("OnEvent", function(_, e)
@@ -3142,6 +3239,22 @@ do
     local function indoors()
       if built and IsIndoors and IsIndoors() and (map:GetZoom() or 0) < 4 then map:SetZoom(math.min(4, (map:GetZoomLevels() or 6) - 1)) end
     end
+    -- The black around a room: your scene, added as light, so it only shows
+    -- where the map is dark.
+    local room
+    local function backdrop()
+      if not built then return end
+      if not room then
+        room = CreateFrame("Frame", nil, map)
+        room:SetAllPoints(); room:SetFrameLevel(map:GetFrameLevel() + 1); room:EnableMouse(false)
+        room.t = room:CreateTexture(nil, "BACKGROUND"); room.t:SetAllPoints(); room.t:SetBlendMode("ADD")
+        room.t:SetTexCoord(.22, .78, 0, 1); room.t:SetVertexColor(.34, .34, .38)
+      end
+      local GH = GHN.GearEngine
+      local ok, image = pcall(function() return GH and GH.GetCharacterScene and (GH:GetCharacterScene()) end)
+      if ok and image then room.t:SetTexture(image) end
+      room:SetShown((ok and image and IsIndoors and IsIndoors()) == true)
+    end
     local function square()
       map:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
       for _, k in ipairs({"SetArchBlobRingScalar", "SetQuestBlobRingScalar", "SetTaskBlobRingScalar"}) do if map[k] then pcall(map[k], map, 0) end end
@@ -3161,21 +3274,7 @@ do
 
       local rim = CreateFrame("Frame", nil, map)
       rim:SetPoint("TOPLEFT", -13, 13); rim:SetPoint("BOTTOMRIGHT", 13, -8); rim:SetFrameLevel(map:GetFrameLevel() + 6)
-      -- The big frame's corners and sides, cut to fit a small square.
-      local W, H, M, c = 2048, 1024, 150, 62
-      local function piece(l, r, t, b, layer)
-        local x = rim:CreateTexture(nil, "ARTWORK", nil, layer or 0)
-        x:SetTexture(ART .. "ReferenceOrnateBorder.tga"); x:SetTexCoord(l / W, r / W, t / H, b / H)
-        return x
-      end
-      local tl, tr = piece(0, M, 0, M), piece(W - M, W, 0, M)
-      local bl, br = piece(0, M, H - M, H), piece(W - M, W, H - M, H)
-      for x, p in pairs({[tl] = "TOPLEFT", [tr] = "TOPRIGHT", [bl] = "BOTTOMLEFT", [br] = "BOTTOMRIGHT"}) do x:SetSize(c, c); x:SetPoint(p) end
-      local side = piece(M, W - M, 0, 34); side:SetPoint("TOPLEFT", tl, "TOPRIGHT"); side:SetPoint("TOPRIGHT", tr, "TOPLEFT"); side:SetHeight(14)
-      side = piece(M, W - M, H - 24, H); side:SetPoint("BOTTOMLEFT", bl, "BOTTOMRIGHT"); side:SetPoint("BOTTOMRIGHT", br, "BOTTOMLEFT"); side:SetHeight(10)
-      side = piece(0, 36, M, H - M); side:SetPoint("TOPLEFT", tl, "BOTTOMLEFT"); side:SetPoint("BOTTOMLEFT", bl, "TOPLEFT"); side:SetWidth(15)
-      side = piece(W - 36, W, M, H - M); side:SetPoint("TOPRIGHT", tr, "BOTTOMRIGHT"); side:SetPoint("BOTTOMRIGHT", br, "TOPRIGHT"); side:SetWidth(15)
-      local gem = piece(840, 1210, 0, 50, 2); gem:SetPoint("TOP"); gem:SetSize(118, 22)
+      ornate(rim)
 
       local g = CreateFrame("Frame", nil, map)
       g:SetScale(.3); g:SetFrameLevel(math.max(0, map:GetFrameLevel() - 1)); g:EnableMouse(false)
@@ -3257,17 +3356,17 @@ do
       if type(cluster.SetHeaderUnderneath) == "function" then hooksecurefunc(cluster, "SetHeaderUnderneath", function() GHN:Safe("Minimap", loose) end) end
       place(); collect(); loose(); arrangeGrip()
       local t2 = 0
-      rim:SetScript("OnUpdate", function(_, dt) t2 = t2 + (dt or 0); if t2 > 4 then t2 = 0; GHN:Safe("Minimap", collect) end end)
+      rim:SetScript("OnUpdate", function(_, dt) t2 = t2 + (dt or 0); if t2 > 4 then t2 = 0; GHN:Safe("Minimap", collect); GHN:Safe("Minimap", backdrop) end end)
     end
     local mev = CreateFrame("Frame")
-    pcall(mev.RegisterEvent, mev, "PLAYER_ENTERING_WORLD"); pcall(mev.RegisterEvent, mev, "ADDON_LOADED"); pcall(mev.RegisterEvent, mev, "ZONE_CHANGED_INDOORS")
+    pcall(mev.RegisterEvent, mev, "PLAYER_ENTERING_WORLD"); pcall(mev.RegisterEvent, mev, "ADDON_LOADED"); pcall(mev.RegisterEvent, mev, "ZONE_CHANGED_INDOORS"); pcall(mev.RegisterEvent, mev, "ZONE_CHANGED")
     mev:SetScript("OnEvent", function(_, e, name)
       if e == "ADDON_LOADED" then
         if name == "Blizzard_HybridMinimap" and built then GHN:Safe("Minimap", square) end
         return
       end
-      if e == "ZONE_CHANGED_INDOORS" then C_Timer.After(.3, function() GHN:Safe("Minimap", indoors) end) return end
-      C_Timer.After(1, function() GHN:Safe("Minimap", function() build(); if built then square(); place(); loose(); arrangeGrip(); indoors() end end) end)
+      if e == "ZONE_CHANGED_INDOORS" or e == "ZONE_CHANGED" then C_Timer.After(.3, function() GHN:Safe("Minimap", indoors); GHN:Safe("Minimap", backdrop) end) return end
+      C_Timer.After(1, function() GHN:Safe("Minimap", function() build(); if built then square(); place(); loose(); arrangeGrip(); indoors(); backdrop() end end) end)
     end)
   end
 end
