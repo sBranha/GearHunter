@@ -1,3 +1,10 @@
+# Gear Hunter Navigator v0.8.4
+
+- One big bag: the Combined Backpack gets the Gear Hunter look and sorts itself into sections: open or use, gear, potions and food, crafting, quest items, junk and free space. When your reagent bag is open, its items join the crafting section.
+- It's bigger, and you can drag the top to move it and the bottom right corner to resize it. It remembers both.
+- Nothing moves while your mouse is in the bag, so a click never lands on the wrong item. Items still use, sell and drag the way they always did.
+- Turn it off in /ghsettings.
+
 # Gear Hunter Navigator v0.8.3
 
 - Level a profession: the cheapest way from your skill, or from level 1, to 100. It shows what to make, how many, and a shopping list with what you already have taken off, all from your saved auction prices. Type /ghlevel, or use the button on the auction house or Professions window.

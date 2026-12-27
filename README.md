@@ -1,8 +1,8 @@
 # Gear Hunter Navigator
 
-**Current public addon: Gear Hunter Navigator v0.8.3**, a single World of Warcraft Retail addon combining the original Gear Hunter equipment tools, known MapHub discoveries, and Navigator’s guides.
+**Current public addon: Gear Hunter Navigator v0.8.4**, a single World of Warcraft Retail addon combining the original Gear Hunter equipment tools, known MapHub discoveries, and Navigator’s guides.
 
-**[Download Gear Hunter Navigator v0.8.3](https://github.com/sBranha/GearHunter/releases/download/navigator-v0.8.3/GearHunterNavigator-v0.8.3.zip)** · [Release notes](https://github.com/sBranha/GearHunter/releases/tag/navigator-v0.8.3) · [Official website](https://gearhunter.net/)
+**[Download Gear Hunter Navigator v0.8.4](https://github.com/sBranha/GearHunter/releases/download/navigator-v0.8.4/GearHunterNavigator-v0.8.4.zip)** · [Release notes](https://github.com/sBranha/GearHunter/releases/tag/navigator-v0.8.4) · [Official website](https://gearhunter.net/)
 
 ## Included features
 

@@ -1761,6 +1761,7 @@ do
     wipe(waiting)
     if opt("openMark") then
       last = list or last
+      GHN.openList = last
       for _, o in ipairs(last) do want[o.bag .. ":" .. o.slot] = o.what; waiting[o.id] = o end
     end
     eachBagButton(function(b)
@@ -1872,69 +1873,78 @@ do
     if col then return col.r, col.g, col.b end
     return .52, .81, 1
   end
-  local glowing = {} -- everything that takes the color of the scene
-  local function glow(f, spread, alpha)
-    local t = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    t:SetPoint("TOPLEFT", -spread, spread); t:SetPoint("BOTTOMRIGHT", spread, -spread)
-    t:SetTexture(ART .. "MidnightButtonHalo.tga"); t:SetBlendMode("ADD")
-    local cr, cg, cb = classColor()
-    t:SetVertexColor(cr, cg, cb, alpha)
-    glowing[#glowing + 1] = {t = t, a = alpha}
-    return t
-  end
-  local scene, scene2
-  -- The slideshow: your own scene first, then every spec's in turn.
-  local SPECS = {71, 72, 73, 65, 66, 70, 253, 254, 255, 259, 260, 261, 256, 257, 258, 250, 251, 252, 262, 263, 264, 62, 63, 64, 265, 266, 267,
-    268, 269, 270, 102, 103, 104, 105, 577, 581, 1480, 1467, 1468, 1473}
-  local HOLD, FADE = 20, 3
-  local show2 = {t = 0, order = {}, at = 0}
-  local function tintAll(cr, cg, cb)
-    for _, g in ipairs(glowing) do g.t:SetVertexColor(cr, cg, cb, g.a) end
-    if show2.sub then show2.sub:SetTextColor(cr, cg, cb) end
-  end
-  local function nextScene()
-    if #show2.order == 0 then
-      for i, v in ipairs(SPECS) do show2.order[i] = v end
-      for i = #show2.order, 2, -1 do local k = math.random(i); show2.order[i], show2.order[k] = show2.order[k], show2.order[i] end
+  -- Everything that makes a window Gear Hunter: scene, frame, name, sparks, a
+  -- bar to drag it by and a corner to resize it. o.key names its saved place.
+  local function window(a, o)
+    local KX, KY = o.key .. "X", o.key .. "Y"
+    local glowing = {} -- everything that takes the color of the scene
+    local function glow(f, spread, alpha)
+      -- Fades all the way out. The art is cut in nine so the soft corners
+      -- keep their shape; its edge sits 100 in from the outside.
+      local g = CreateFrame("Frame", nil, f)
+      local k = spread / 100
+      g:SetScale(k); g:EnableMouse(false)
+      g:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
+      g:SetPoint("TOPLEFT", f, "TOPLEFT", -100, 100); g:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 100, -100)
+      local t = g:CreateTexture(nil, "BACKGROUND", nil, -8)
+      t:SetAllPoints(); t:SetTexture(ART .. "MidnightOuterAura.tga"); t:SetBlendMode("ADD")
+      if t.SetTextureSliceMargins then t:SetTextureSliceMargins(110, 110, 110, 110) end
+      local cr, cg, cb = classColor()
+      t:SetVertexColor(cr, cg, cb, alpha)
+      glowing[#glowing + 1] = {t = t, a = alpha}
+      return t
     end
-    local spec = table.remove(show2.order)
-    local side = UnitFactionGroup("player") == "Horde" and "Horde" or "Alliance"
-    local ok, class = pcall(function() return (select(6, GetSpecializationInfoByID(spec))) end)
-    local col = ok and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    return "Interface\\AddOns\\GearHunterNavigator\\Art\\Scenes\\" .. spec .. "\\" .. side .. ".blp", col and {col.r, col.g, col.b}
-  end
-  local function slides(dt)
-    if not scene or not scene:IsShown() or not GHN:AlertOption("auctionSlides") then return end
-    show2.t = show2.t + dt
-    if show2.t < HOLD then return end
-    if not show2.file then
-      show2.file, show2.to = nextScene()
-      show2.from = show2.color or {classColor()}
-      show2.to = show2.to or show2.from
-      scene2:SetTexture(show2.file); scene2:SetAlpha(0); scene2:Show()
+    local scene, scene2
+    -- The slideshow: your own scene first, then every spec's in turn.
+    local SPECS = {71, 72, 73, 65, 66, 70, 253, 254, 255, 259, 260, 261, 256, 257, 258, 250, 251, 252, 262, 263, 264, 62, 63, 64, 265, 266, 267,
+      268, 269, 270, 102, 103, 104, 105, 577, 581, 1480, 1467, 1468, 1473}
+    local HOLD, FADE = 20, 3
+    local show2 = {t = 0, order = {}, at = 0}
+    local function tintAll(cr, cg, cb)
+      for _, g in ipairs(glowing) do g.t:SetVertexColor(cr, cg, cb, g.a) end
+      if show2.sub then show2.sub:SetTextColor(cr, cg, cb) end
     end
-    local k = math.min(1, (show2.t - HOLD) / FADE)
-    scene2:SetAlpha(k)
-    local a, b = show2.from, show2.to
-    tintAll(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k)
-    if k >= 1 then
-      scene:SetTexture(show2.file); scene2:SetAlpha(0)
-      show2.color, show2.file, show2.t = show2.to, nil, 0
+    local function nextScene()
+      if #show2.order == 0 then
+        for i, v in ipairs(SPECS) do show2.order[i] = v end
+        for i = #show2.order, 2, -1 do local k = math.random(i); show2.order[i], show2.order[k] = show2.order[k], show2.order[i] end
+      end
+      local spec = table.remove(show2.order)
+      local side = UnitFactionGroup("player") == "Horde" and "Horde" or "Alliance"
+      local ok, class = pcall(function() return (select(6, GetSpecializationInfoByID(spec))) end)
+      local col = ok and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+      return "Interface\\AddOns\\GearHunterNavigator\\Art\\Scenes\\" .. spec .. "\\" .. side .. ".blp", col and {col.r, col.g, col.b}
     end
-  end
-  local function paintScene()
-    if not scene then return end
-    show2.t, show2.file, show2.color = 0, nil, nil
-    scene2:SetAlpha(0)
-    tintAll(classColor())
-    local GH = GHN.GearEngine
-    local ok, image = pcall(function() return GH and GH.GetCharacterScene and (GH:GetCharacterScene()) end)
-    if ok and image then
-      scene:SetTexture(image); scene:SetVertexColor(.8, .8, .85, 1); scene:Show()
-    else scene:Hide() end
-  end
-  -- Everything that makes it Gear Hunter: scene, frame, name, sparks.
-  local function show(a)
+    local function slides(dt)
+      if not scene or not scene:IsShown() or not GHN:AlertOption("auctionSlides") then return end
+      show2.t = show2.t + dt
+      if show2.t < HOLD then return end
+      if not show2.file then
+        show2.file, show2.to = nextScene()
+        show2.from = show2.color or {classColor()}
+        show2.to = show2.to or show2.from
+        scene2:SetTexture(show2.file); scene2:SetAlpha(0); scene2:Show()
+      end
+      local k = math.min(1, (show2.t - HOLD) / FADE)
+      scene2:SetAlpha(k)
+      local a, b = show2.from, show2.to
+      tintAll(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k)
+      if k >= 1 then
+        scene:SetTexture(show2.file); scene2:SetAlpha(0)
+        show2.color, show2.file, show2.t = show2.to, nil, 0
+      end
+    end
+    local function paintScene()
+      if not scene then return end
+      show2.t, show2.file, show2.color = 0, nil, nil
+      scene2:SetAlpha(0)
+      tintAll(classColor())
+      local GH = GHN.GearEngine
+      local ok, image = pcall(function() return GH and GH.GetCharacterScene and (GH:GetCharacterScene()) end)
+      if ok and image then
+        scene:SetTexture(image); scene:SetVertexColor(.8, .8, .85, 1); scene:Show()
+      else scene:Hide() end
+    end
     local cr, cg, cb = classColor()
     scene = a:CreateTexture(nil, "BACKGROUND", nil, -7)
     scene:SetPoint("TOPLEFT", 2, -2); scene:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -1949,10 +1959,7 @@ do
     local over = CreateFrame("Frame", nil, a)
     over:SetPoint("TOPLEFT", -17, 17); over:SetPoint("BOTTOMRIGHT", 17, -17)
     over:SetFrameLevel(a:GetFrameLevel() + 400); over:EnableMouse(false)
-    local halo = over:CreateTexture(nil, "BACKGROUND")
-    halo:SetPoint("TOPLEFT", -20, 20); halo:SetPoint("BOTTOMRIGHT", 20, -20)
-    halo:SetTexture(ART .. "ReferenceBlueGlow.tga"); halo:SetBlendMode("ADD"); halo:SetDesaturated(true); halo:SetVertexColor(cr, cg, cb, 1)
-    glowing[#glowing + 1] = {t = halo, a = 1}
+    local halo = glow(a, 80, 1)
     local edge = over:CreateTexture(nil, "BORDER"); edge:SetAllPoints(); edge:SetTexture(ART .. "ReferenceOrnateBorder.tga")
 
     -- The name, with a light that runs across it.
@@ -1980,7 +1987,7 @@ do
       sp:SetTexture("Interface\\Cooldown\\star4"); sp:SetBlendMode("ADD"); sp:SetVertexColor(cr, cg, cb, 1)
       glowing[#glowing + 1] = {t = sp, a = 1}
       local size = 10 + (i * 7) % 15
-      sp:SetSize(size, size); sp:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", 20 + (i * 137) % 750, 10 + (i * 53) % 130); sp:SetAlpha(0)
+      sp:SetSize(size, size); sp:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", 20 + (i * 137) % (o.wide or 750), 10 + (i * 53) % 130); sp:SetAlpha(0)
       local g = sp:CreateAnimationGroup(); g:SetLooping("REPEAT")
       local t = 5 + (i * 3) % 5
       local mv = g:CreateAnimation("Translation"); mv:SetOffset(-20 + (i * 29) % 40, 300); mv:SetDuration(t); mv:SetStartDelay((i * 11) % 7 * .5)
@@ -1998,7 +2005,7 @@ do
     -- usual place whenever one opens or closes, so put it back in yours.
     local moving, placing = false, false
     local function place()
-      local x, y = GHN.db and GHN.db.auctionX, GHN.db and GHN.db.auctionY
+      local x, y = GHN.db and GHN.db[KX], GHN.db and GHN.db[KY]
       if placing or moving or type(x) ~= "number" or type(y) ~= "number" then return end
       placing = true
       a:ClearAllPoints(); a:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / a:GetScale(), y / a:GetScale())
@@ -2015,14 +2022,14 @@ do
       local function drop()
         if not moving then return end
         a:StopMovingOrSizing(); a:SetUserPlaced(false); moving = false
-        GHN.db.auctionX, GHN.db.auctionY = a:GetLeft() * a:GetScale(), a:GetTop() * a:GetScale()
+        GHN.db[KX], GHN.db[KY] = a:GetLeft() * a:GetScale(), a:GetTop() * a:GetScale()
         place()
       end
       d:SetScript("OnDragStop", drop); d:SetScript("OnHide", drop)
       d:SetScript("OnMouseUp", function(_, b)
         if b == "RightButton" then
-          GHN.db.auctionX, GHN.db.auctionY = nil, nil
-          if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end
+          GHN.db[KX], GHN.db[KY] = nil, nil
+          o.home()
         end
       end)
       d:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("Drag to move the window"); GameTooltip:AddLine("Right-click to put it back", 1, 1, 1); GameTooltip:Show() end)
@@ -2031,7 +2038,7 @@ do
     handle(0, 12, nil, 40, -44) -- along the top
     handle(0, -28, 164, 34)     -- and the name
     place()
-    local function size(v) a:SetScale(v); GHN.db.auctionScale = v; place() end
+    local function size(v) GHN.db[o.key .. "Scale"] = v; a:SetScale(v); place(); if o.resized then o.resized() end end
     grip:SetScript("OnMouseDown", function(self, b)
       if b ~= "LeftButton" then return end
       self:SetScript("OnUpdate", function()
@@ -2043,12 +2050,14 @@ do
     end)
     grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
     grip:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
-    grip:SetScript("OnClick", function(_, b) if b == "RightButton" then size(1.25) end end)
+    grip:SetScript("OnClick", function(_, b) if b == "RightButton" then size(o.scale) end end)
     grip:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine("Drag to make it bigger or smaller"); GameTooltip:AddLine("Right-click for the usual size", 1, 1, 1); GameTooltip:Show() end)
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local at = 0
     over:SetScript("OnUpdate", function(_, dt) at = (at + (dt or 0)) % 1000; halo:SetAlpha(.72 + .28 * math.sin(at * 1.9)); slides(dt or 0) end)
+    return {glow = glow, paintScene = paintScene, place = place}
   end
+  local W -- the auction house's
   local tabs = {}
   local function paintTabs()
     for tab, t in pairs(tabs) do
@@ -2069,11 +2078,11 @@ do
     if kind == "Button" and f.Left and f.Right and (f.Middle or f.Center) then
       for _, k in ipairs({"Left", "Middle", "Center", "Right", "LeftActive", "MiddleActive", "RightActive"}) do hide(f[k]) end
       if f.LeftActive then
-        tabs[f] = {bg = fill(f, DARK, TRIM, 1), halo = glow(f, 9, .9)}
+        tabs[f] = {bg = fill(f, DARK, TRIM, 1), halo = W.glow(f, 20, .8)}
       else
         local bg = fill(f, header and DARK or BLUE, header and STEEL or TRIM, 1, 0, header and 0 or -1, 0, header and 0 or 1)
         if not header then
-          glow(f, 8, .75)
+          W.glow(f, 18, .6)
           f:HookScript("OnEnter", function() bg:SetColorTexture(.075, .38, .65, 1) end)
           f:HookScript("OnLeave", function() bg:SetColorTexture(unpack(BLUE)) end)
         end
@@ -2134,7 +2143,7 @@ do
       done[a] = true
       hide(a.NineSlice); hide(a.Bg); hide(a.TopTileStreaks); hide(a.PortraitContainer); hide(a.portrait)
       fill(a, NAVY, TRIM, 2)
-      show(a)
+      W = window(a, {key = "auction", scale = 1.25, home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
       a:SetScale(tonumber(GHN.db and GHN.db.auctionScale) or 1.25)
       if a.MoneyFrameBorder then for _, r in ipairs({a.MoneyFrameBorder:GetRegions()}) do hide(r) end end
       local title = a.TitleContainer and a.TitleContainer.TitleText
@@ -2147,7 +2156,7 @@ do
   local ev = CreateFrame("Frame")
   pcall(ev.RegisterEvent, ev, "AUCTION_HOUSE_SHOW")
   local since = 0
-  ev:SetScript("OnEvent", function() C_Timer.After(0, function() GHN:Safe("Auction house look", function() dress(); paintScene() end) end) end)
+  ev:SetScript("OnEvent", function() C_Timer.After(0, function() GHN:Safe("Auction house look", function() dress(); if W then W.paintScene() end end) end) end)
   -- Lists make their rows as you scroll, so look again now and then.
   ev:SetScript("OnUpdate", function(_, el)
     since = since + (el or 0)
@@ -2155,4 +2164,190 @@ do
     since = 0
     if AuctionHouseFrame and AuctionHouseFrame:IsShown() then GHN:Safe("Auction house look", dress) end
   end)
+
+  -- ========================================================= one big bag ==
+  -- The game's own Combined Backpack in the same clothes, sorted into
+  -- sections. The item buttons are the game's: they only change places, so
+  -- using, selling and dragging work as always.
+  local bagFrame = ContainerFrameCombinedBags
+  if bagFrame and bagFrame.UpdateItemLayout and hooksecurefunc then
+    local COLS, CELL, PAD, TOP, HEAD = 14, 42, 18, 78, 20
+    local SECTIONS = {{"open", "Open or use"}, {"gear", "Gear"}, {"use", "Potions, food and scrolls"}, {"craft", "Crafting"},
+      {"quest", "Quest items"}, {"other", "Everything else"}, {"junk", "Junk"}, {"free", "Free space"}}
+    local CLASS = {[2] = "gear", [4] = "gear", [0] = "use", [7] = "craft", [3] = "craft", [8] = "craft", [9] = "craft", [5] = "craft", [19] = "craft", [12] = "quest"}
+    local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    local W, dirty, wait = nil, false, 0
+    local boxes = {}
+    local function on() return GHN.db and GHN:AlertOption("bagLook") end
+
+    -- The reagent bag is a window of its own: when it's open, its items join
+    -- the Crafting section and the empty window steps aside.
+    local function reagentFrame()
+      for i = 1, 13 do
+        local r = _G["ContainerFrame" .. i]
+        if r and r:IsShown() and r.GetBagID and r:GetBagID() == 5 then return r end
+      end
+    end
+    local ART_KEYS = {"NineSlice", "Bg", "TitleContainer", "PortraitContainer", "PortraitButton", "CloseButton", "FilterIcon"}
+    local tucked
+    local function tuck(r, away)
+      for _, k in ipairs(ART_KEYS) do if r[k] and r[k].SetAlpha then r[k]:SetAlpha(away and 0 or 1) end end
+      for _, k in ipairs({"PortraitButton", "CloseButton"}) do if r[k] then r[k]:EnableMouse(not away) end end
+      r:EnableMouse(not away)
+      r:SetFrameStrata(away and "HIGH" or "MEDIUM")
+      tucked = away and r or nil
+    end
+
+    local function kind(bag, slot, special)
+      local info = call(C_Container.GetContainerItemInfo, bag, slot)
+      local id = info and plain(info.itemID)
+      if not id then return "free", 0, 0 end
+      local _, _, _, _, _, class, sub = call(instant, id)
+      class, sub = plain(class) or 15, plain(sub) or 0
+      local rank = (plain(info.quality) or 0) * 1000
+      local where = special[bag .. ":" .. slot]
+      if not where then
+        local q = call(C_Container.GetContainerItemQuestInfo, bag, slot)
+        if type(q) == "table" and (plain(q.isQuestItem) or plain(q.questID)) then where = "quest" end
+      end
+      where = where or (class == 5 and sub == 1 and "other") or CLASS[class] or "other"
+      if where == "gear" then rank = ilvl(plain(info.hyperlink)) or 0 else rank = rank - class * 100000 - sub * 10000 end
+      return where, rank, id
+    end
+
+    local function box(i)
+      local b = boxes[i]
+      if b then return b end
+      b = {}
+      b.bg = bagFrame:CreateTexture(nil, "BACKGROUND", nil, -3); b.bg:SetColorTexture(.012, .026, .045, .6)
+      b.line = bagFrame:CreateTexture(nil, "BORDER"); b.line:SetColorTexture(1, .79, .36, .55); b.line:SetHeight(1)
+      b.text = bagFrame:CreateFontString(nil, "ARTWORK", "GameFontNormal"); b.text:SetJustifyH("LEFT"); b.text:SetWordWrap(false)
+      boxes[i] = b
+      return b
+    end
+
+    local function fit(H)
+      local want = tonumber(GHN.db.bagScale) or 1.15
+      bagFrame:SetScale(math.min(want, (UIParent:GetHeight() - 60) / (H or bagFrame:GetHeight())))
+      if W then W.place() end
+      if tucked then
+        tucked:SetScale(bagFrame:GetScale())
+        tucked:ClearAllPoints(); tucked:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", 0, 0)
+      end
+    end
+
+    local function layout()
+      if not W or not on() or not bagFrame:IsShown() then return end
+      dirty = false
+      local special = {}
+      if GHN:AlertOption("junkMark") and GHN.FindJunkGear then
+        local ok, list = pcall(GHN.FindJunkGear, GHN)
+        for _, j in ipairs(ok and list or {}) do special[j.bag .. ":" .. j.slot] = "junk" end
+      end
+      if GHN:AlertOption("openMark") then for _, o in ipairs(GHN.openList or {}) do special[o.bag .. ":" .. o.slot] = "open" end end
+      local lists = {}
+      for _, s in ipairs(SECTIONS) do lists[s[1]] = {} end
+      local function take(frame)
+        for _, b in frame:EnumerateValidItems() do
+          local bag, slot = b:GetBagID(), b:GetID()
+          local where, rank, id = kind(bag, slot, special)
+          local l = lists[where]
+          l[#l + 1] = {b = b, rank = rank, id = id, at = bag * 1000 + slot}
+        end
+      end
+      take(bagFrame)
+      local r = reagentFrame()
+      if tucked and tucked ~= r then tuck(tucked, false) end
+      if r then tuck(r, true); take(r) end
+
+      local x, y, tall, n = 0, 0, 0, 0
+      for _, s in ipairs(SECTIONS) do
+        local l = lists[s[1]]
+        if #l > 0 then
+          table.sort(l, function(p, q)
+            if p.rank ~= q.rank then return p.rank > q.rank end
+            if p.id ~= q.id then return p.id < q.id end
+            return p.at < q.at
+          end)
+          -- Small sections share a row.
+          local wide = math.min(COLS, math.max(#l, 4))
+          if x > 0 and x + wide > COLS then x, y, tall = 0, y + tall, 0 end
+          local rows = math.ceil(#l / wide)
+          local left, top = PAD + x * CELL, TOP + y
+          n = n + 1
+          local b = box(n)
+          b.bg:ClearAllPoints(); b.bg:SetPoint("TOPLEFT", left - 5, -top + 3); b.bg:SetSize(wide * CELL + 5, HEAD + rows * CELL + 1)
+          b.text:ClearAllPoints(); b.text:SetPoint("TOPLEFT", left, -top - 1); b.text:SetWidth(wide * CELL - 6)
+          b.text:SetText(s[2] .. "  |cff8fb4d8" .. #l .. "|r")
+          b.line:ClearAllPoints(); b.line:SetPoint("TOPLEFT", left - 3, -top - 15); b.line:SetWidth(wide * CELL)
+          b.bg:Show(); b.text:Show(); b.line:Show()
+          for i, it in ipairs(l) do
+            it.b:ClearAllPoints()
+            it.b:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", left + (i - 1) % wide * CELL, -(top + HEAD + math.floor((i - 1) / wide) * CELL))
+          end
+          tall = math.max(tall, HEAD + rows * CELL + 9)
+          x = x + wide + .3
+          if x + 4 > COLS then x, y, tall = 0, y + tall, 0 end
+        end
+      end
+      for i = n + 1, #boxes do boxes[i].bg:Hide(); boxes[i].text:Hide(); boxes[i].line:Hide() end
+      local extra = call(bagFrame.CalculateExtraHeight, bagFrame) or 30
+      local H = TOP + y + tall + extra + 10
+      bagFrame:SetSize(PAD * 2 + COLS * CELL - 5, H)
+      fit(H)
+    end
+
+    local function searchRow()
+      if not W or not on() then return end
+      if BagItemSearchBox and BagItemSearchBox:GetParent() == bagFrame then
+        BagItemSearchBox:ClearAllPoints(); BagItemSearchBox:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", 200, -38); BagItemSearchBox:SetWidth(300)
+      end
+      if BagItemAutoSortButton and BagItemAutoSortButton:GetParent() == bagFrame then
+        BagItemAutoSortButton:ClearAllPoints(); BagItemAutoSortButton:SetPoint("TOPRIGHT", bagFrame, "TOPRIGHT", -14, -35)
+      end
+    end
+
+    local function dressBag()
+      if W or not on() then return end
+      local a = bagFrame
+      hide(a.NineSlice); hide(a.Bg); hide(a.TopTileStreaks); hide(a.PortraitContainer); hide(a.portrait)
+      fill(a, NAVY, TRIM, 2)
+      W = window(a, {key = "bag", scale = 1.15, wide = 560, resized = function() fit() end, home = function()
+        a:ClearAllPoints(); a:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -30, 90)
+      end})
+      local title = a.TitleContainer and a.TitleContainer.TitleText
+      if title then title:SetTextColor(1, .79, .36) end
+      -- The game's bag menu sat under the round picture: a small gear now.
+      local menu = a.PortraitButton
+      if menu then
+        menu:ClearAllPoints(); menu:SetPoint("TOPRIGHT", a, "TOPRIGHT", -46, -37); menu:SetSize(22, 22)
+        hide(menu.Highlight)
+        local g = menu:CreateTexture(nil, "ARTWORK"); g:SetAllPoints(); g:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+      end
+      -- Look again when things change, but never while your mouse is in the
+      -- bag: nothing should jump out from under a click.
+      local ticker = CreateFrame("Frame", nil, a)
+      ticker:SetScript("OnUpdate", function(_, dt)
+        wait = wait + (dt or 0)
+        if wait < .3 then return end
+        wait = 0
+        local r = reagentFrame()
+        if r ~= tucked then dirty = true end
+        if dirty and not a:IsMouseOver() and not (GetCursorInfo and GetCursorInfo()) then GHN:Safe("One big bag", layout) end
+      end)
+    end
+
+    hooksecurefunc(bagFrame, "UpdateItemLayout", function() GHN:Safe("One big bag", layout) end)
+    hooksecurefunc(bagFrame, "UpdateSearchBox", function() GHN:Safe("One big bag", searchRow) end)
+    if type(UpdateContainerFrameAnchors) == "function" then
+      hooksecurefunc("UpdateContainerFrameAnchors", function() if W and on() and bagFrame:IsShown() then GHN:Safe("One big bag", fit) end end)
+    end
+    bagFrame:HookScript("OnShow", function()
+      GHN:Safe("One big bag", function() dressBag(); if W then W.paintScene(); searchRow(); layout() end end)
+    end)
+    bagFrame:HookScript("OnHide", function() if tucked then tuck(tucked, false) end end)
+    local bev = CreateFrame("Frame")
+    for _, e in ipairs({"BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
+    bev:SetScript("OnEvent", function() dirty = true; C_Timer.After(1.2, function() dirty = true end) end)
+  end
 end
