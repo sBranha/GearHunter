@@ -1907,6 +1907,27 @@ do
       local a2 = g:CreateAnimation("Alpha"); a2:SetFromAlpha(.9); a2:SetToAlpha(0); a2:SetDuration(t * .5); a2:SetStartDelay((i * 11) % 7 * .5 + t * .5)
       g:Play()
     end
+    -- Drag the corner for any size you like; it's remembered.
+    local grip = CreateFrame("Button", nil, over)
+    grip:SetSize(26, 26); grip:SetPoint("BOTTOMRIGHT", -5, 5); grip:SetFrameLevel(over:GetFrameLevel() + 5)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"); grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:RegisterForClicks("RightButtonUp")
+    local function size(v) a:SetScale(v); GHN.db.auctionScale = v end
+    grip:SetScript("OnMouseDown", function(self, b)
+      if b ~= "LeftButton" then return end
+      self:SetScript("OnUpdate", function()
+        local px = UIParent:GetEffectiveScale()
+        local x = GetCursorPosition() - (a:GetLeft() or 0) * a:GetEffectiveScale()
+        local most = math.min(2, UIParent:GetHeight() * .92 / a:GetHeight())
+        size(math.max(.8, math.min(most, x / (a:GetWidth() * px))))
+      end)
+    end)
+    grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    grip:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    grip:SetScript("OnClick", function(_, b) if b == "RightButton" then size(1.25) end end)
+    grip:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine("Drag to make it bigger or smaller"); GameTooltip:AddLine("Right-click for the usual size", 1, 1, 1); GameTooltip:Show() end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local at = 0
     over:SetScript("OnUpdate", function(_, dt) at = (at + (dt or 0)) % 1000; halo:SetAlpha(.72 + .28 * math.sin(at * 1.9)) end)
   end
@@ -1974,7 +1995,7 @@ do
     end
     -- Out from under the name.
     local inner = a.AuctionsFrame and a.AuctionsFrame.AuctionsTab
-    if inner then inner:ClearAllPoints(); inner:SetPoint("TOPLEFT", a, "TOPLEFT", 186, -46) end
+    if inner then inner:ClearAllPoints(); inner:SetPoint("TOPLEFT", a, "TOPLEFT", 186, -40) end
     for _, f in ipairs({a.ItemSellFrame or false, a.CommoditiesSellFrame or false}) do
       if f then for _, k in ipairs({"CreateAuctionTabLeft", "CreateAuctionTabMiddle", "CreateAuctionTabRight", "CreateAuctionLabel"}) do hide(f[k]) end end
     end
@@ -1996,6 +2017,7 @@ do
       hide(a.NineSlice); hide(a.Bg); hide(a.TopTileStreaks); hide(a.PortraitContainer); hide(a.portrait)
       fill(a, NAVY, TRIM, 2)
       show(a)
+      a:SetScale(tonumber(GHN.db and GHN.db.auctionScale) or 1.25)
       if a.MoneyFrameBorder then for _, r in ipairs({a.MoneyFrameBorder:GetRegions()}) do hide(r) end end
       local title = a.TitleContainer and a.TitleContainer.TitleText
       if title then title:SetTextColor(1, .79, .36) end
