@@ -3412,6 +3412,10 @@ do
         hide(InboxFrameBg)
         if SendMailFrame then strip(SendMailFrame, SendMailErrorCoin) end
         hide(SendMailMoneyInset)
+        if SendMailMoneyButton and SendMailMoneyText then -- something dark behind the money line
+          local t = SendMailMoneyButton:CreateTexture(nil, "BACKGROUND", nil, -8)
+          t:SetPoint("TOPLEFT", SendMailMoneyText, "TOPLEFT", -8, 5); t:SetSize(322, 42); t:SetColorTexture(.012, .026, .045, .84)
+        end
         for n = 1, 7 do
           local row = _G["MailItem" .. n]
           if row then
