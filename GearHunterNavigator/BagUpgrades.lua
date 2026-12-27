@@ -2952,7 +2952,12 @@ do
           name:SetTextColor(1, .82, .34); name:SetShadowColor(0, 0, 0, 1); name:SetShadowOffset(1, -2)
           name:SetPoint("CENTER", a, "TOP", 40 + (a:GetWidth() / 2 - 40) / 2, 46)
         end
-        a:SetClampRectInsets(0, 0, 88, 0)
+        -- Far left, the crest from gearhunter.net (kept under an old art name:
+        -- the game only finds new files after a full restart).
+        local crest = CreateFrame("Frame", nil, a)
+        crest:SetSize(84, 84); crest:SetPoint("BOTTOMLEFT", a, "TOPLEFT", 4, 12); crest:SetFrameLevel(a:GetFrameLevel() + 410)
+        local c = crest:CreateTexture(nil, "ARTWORK"); c:SetAllPoints(); c:SetTexture(ART .. "MidnightEdgeAura.tga")
+        a:SetClampRectInsets(0, 0, 100, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
