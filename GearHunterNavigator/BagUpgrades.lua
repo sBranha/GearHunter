@@ -2920,7 +2920,7 @@ do
     end
 
     -- The guild bank is a window of its own, with its own art.
-    local GW, gpages = nil, {}
+    local GW, gpages, refit = nil, {}, nil
     local function dressGuild()
       local a = GuildBankFrame
       if not a or not GHN.db or not GHN:AlertOption("bankLook") then return end
@@ -2928,7 +2928,7 @@ do
         for _, x in ipairs({a:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
         hide(a.NineSlice); if a.Emblem then hide(a.Emblem.Left); hide(a.Emblem.Right) end
         fill(a, NAVY, TRIM, 2)
-        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34, crown = 110,
+        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34, crown = 110, resized = function() if refit then refit() end end,
           tall = function() return a:GetHeight() + 58 end,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
         a:SetScale(tonumber(GHN.db.guildBankScale) or 1)
@@ -2949,13 +2949,15 @@ do
           else GHN.db[key] = nil end
           local note = ARRANGING and f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
           local function put()
-            f:SetSize(w * q.size, h * q.size)
-            f:ClearAllPoints(); f:SetPoint("BOTTOMLEFT", a, corner, q.x, q.y)
+            -- Someone with a scale of their own is stretched to keep up with the window.
+            local k = f.own and a:GetEffectiveScale() / f.own or 1
+            f:SetSize(w * q.size * k, h * q.size * k)
+            f:ClearAllPoints(); f:SetPoint("BOTTOMLEFT", a, corner, q.x * k, q.y * k)
             if note then note:SetText(("%d, %d, %.2f, %d"):format(q.x, q.y, q.size, q.turn or 0)) end
-            if after then after(q) end
+            if after then after(q, k) end
           end
           put()
-          if not ARRANGING then return end
+          if not ARRANGING then return put end
           note:SetPoint("BOTTOM", f, "TOP", 0, 2)
           f:SetMovable(true)
           local g = f -- what you grab: for the name, which lies behind the window, a clear sheet in front of it
@@ -2965,7 +2967,8 @@ do
           g:SetScript("OnDragStop", function()
             f.dragged = nil; f:StopMovingOrSizing(); f:SetUserPlaced(false)
             local x, y, ax, ay = f:GetLeft(), f:GetBottom(), a:GetLeft(), corner == "TOPLEFT" and a:GetTop() or a:GetBottom()
-            if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
+            local k = f:GetEffectiveScale() / a:GetEffectiveScale()
+            if x and y and ax and ay then q.x, q.y = math.floor(x * k - ax + .5), math.floor(y * k - ay + .5) end
             put()
           end)
           g:SetScript("OnMouseWheel", function(_, d)
@@ -2973,6 +2976,7 @@ do
             else q.size = math.max(.3, math.min(2, q.size + d * .05)) end
             put()
           end)
+          return put
         end
         -- In the middle, your guild's own color and emblem in a shield, with
         -- its name to the right. Standing to the left of the window, your own
@@ -3002,8 +3006,12 @@ do
             me:SetFrameLevel(a:GetFrameLevel() - 22)
             -- Only the part of him outside the window takes clicks, so the
             -- slots behind his shoulder always work.
-            stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q)
-              me:SetHitRectInsets(43 * q.size, math.max(43 * q.size, 270 * q.size + q.x + 4), 14 * q.size, 78 * q.size)
+            -- The game shrinks a character twice over when its window shrinks, so
+            -- his own scale never changes; only the space he fills does.
+            me.own = .971
+            me:SetIgnoreParentScale(true); me:SetScale(me.own)
+            refit = stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q, k)
+              me:SetHitRectInsets(43 * q.size * k, math.max(43 * q.size, 270 * q.size + q.x + 4) * k, 14 * q.size * k, 78 * q.size * k)
               me.turn = math.rad(q.turn or 0); pcall(me.SetFacing, me, me.turn)
             end)
             -- A surprise every time: one of these when the bank opens, another on
@@ -3050,7 +3058,7 @@ do
               self:Pose()
             end)
             if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, 5976) end
-            function me:Draw() self.dressed = nil; self:Act(true); pcall(self.SetUnit, self, "player") end
+            function me:Draw() self.dressed = nil; refit(); self:Act(true); pcall(self.SetUnit, self, "player") end
             me:SetScript("OnShow", me.Draw); me:Draw()
           end
           title:SetText("")
