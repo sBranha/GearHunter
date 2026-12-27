@@ -1631,7 +1631,11 @@ do
         end
       end
     end
-    return out
+    -- Things to open come first, so they're the ones named in chat.
+    local sorted = {}
+    for _, o in ipairs(out) do if o.what == "open" then sorted[#sorted + 1] = o end end
+    for _, o in ipairs(out) do if o.what ~= "open" then sorted[#sorted + 1] = o end end
+    return sorted
   end
 
   local marks2 = {}
@@ -1697,7 +1701,10 @@ do
       if not had then
         if total > 0 then
           local names, n = {}, 0
-          for _, l in pairs(links) do n = n + 1; if n <= 3 then names[n] = l end end
+          local seen = {}
+          for _, o in ipairs(list) do
+            if o.link and not seen[o.id] then seen[o.id] = true; n = n + 1; if n <= 3 then names[n] = o.link end end
+          end
           say("You have " .. total .. (total == 1 and " thing" or " things") .. " in your bags to open or use: " .. table.concat(names, ", ") .. (n > 3 and " and more." or "."))
         end
       else
