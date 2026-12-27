@@ -8,6 +8,11 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.8.6",title="Bank by expansion",items={
+        "A list under your bank and Warband bank shows how much you have from each expansion. Click one to see just those things.",
+        "Take out pulls a whole expansion into your bags. Click one thing to take only that.",
+        "Drag the corner of the world map to make it any size."},
+        how="Open your bank. Turn it off in /ghsettings."},
     {version="0.8.5",title="World map",items={
         "The world map and quest log have the Gear Hunter look, with the frame, the glow and scenes that change as you go.",
         "Drag the top to move it. It remembers the spot.",

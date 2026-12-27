@@ -1,3 +1,11 @@
+# Gear Hunter Navigator v0.8.6
+
+- Your bank by expansion: a list under the bank and Warband bank shows how much you have from each expansion, across every tab. Click one to see just those things.
+- Take out pulls everything from that expansion into your bags, or click one thing to take only that. It stops when your bags are full, and you can stop it yourself.
+- Drag the corner of the world map to make it any size.
+- The Quests, Events and Map Legend icons stick out past the map's frame.
+- The scenes beside the big map are sharper.
+
 # Gear Hunter Navigator v0.8.5
 
 - The world map and quest log have the Gear Hunter look: the ornate frame, the soft glow and a scene that changes as you go. Drag the top to move it, and it remembers the spot.

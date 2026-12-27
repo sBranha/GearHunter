@@ -2049,14 +2049,13 @@ do
     handle(0, 12, nil, o.top or 40, o.right or -44) -- along the top
     if not o.inline then handle(0, -28, 164, 34) end -- and the name
     place()
-    local function size(v) GHN.db[o.key .. "Scale"] = v; a:SetScale(v); place(); if o.resized then o.resized() end end
-    if o.fixed then grip:Hide() end
+    local function size(v) if o.can and not o.can() then return end GHN.db[o.key .. "Scale"] = v; a:SetScale(v); place(); if o.resized then o.resized() end end
     grip:SetScript("OnMouseDown", function(self, b)
       if b ~= "LeftButton" then return end
       self:SetScript("OnUpdate", function()
         local px = UIParent:GetEffectiveScale()
         local x = GetCursorPosition() - (a:GetLeft() or 0) * a:GetEffectiveScale()
-        local most = math.min(2, UIParent:GetHeight() * .92 / a:GetHeight())
+        local most = math.min(2, UIParent:GetHeight() * .92 / a:GetHeight(), UIParent:GetWidth() * .97 / a:GetWidth())
         size(math.max(.8, math.min(most, x / (a:GetWidth() * px))))
       end)
     end)
@@ -2067,7 +2066,7 @@ do
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local at = 0
     over:SetScript("OnUpdate", function(_, dt) at = (at + (dt or 0)) % 1000; halo:SetAlpha(.72 + .28 * math.sin(at * 1.9)); slides(dt or 0) end)
-    return {glow = glow, paintScene = paintScene, place = place, scene = scene, scene2 = scene2}
+    return {glow = glow, paintScene = paintScene, place = place, scene = scene, scene2 = scene2, grip = grip}
   end
   local W -- the auction house's
   local tabs = {}
@@ -2424,6 +2423,21 @@ do
     local function can() -- the game locks some windows in a fight
       return not m.isMaximized and not (InCombatLockdown and InCombatLockdown() and m:IsProtected())
     end
+    local function scaled() -- the frame and the glow keep the map's size
+      if not MW then return end
+      local v = m.isMaximized and 1 or tonumber(GHN.db.mapScale) or 1
+      if not (InCombatLockdown and InCombatLockdown() and m:IsProtected()) and math.abs(m:GetScale() - v) > .001 then m:SetScale(v) end
+      front:SetScale(m:GetScale()); back:SetScale(m:GetScale())
+      MW.grip:SetShown(not m.isMaximized)
+    end
+    local function icons() -- quests, events and the legend stick out past the frame
+      local tab = QuestMapFrame and QuestMapFrame.QuestsTab
+      if not tab or tab.GHNOut then return end
+      local p, rel, rp, x, y = tab:GetPoint()
+      if not p then return end
+      tab.GHNOut = true
+      tab:ClearAllPoints(); tab:SetPoint(p, rel, rp, (x or 0) + 21, y or 0)
+    end
     local function header()
       if not MW or not on() then return end
       local B = m.BorderFrame
@@ -2450,24 +2464,47 @@ do
         back:SetFrameStrata("LOW"); back:SetFrameLevel(5)
         front:EnableMouse(false); back:EnableMouse(false)
         fill(m, NAVY, TRIM, 2)
-        MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, fixed = true, inline = true, top = 34, right = -176, can = can,
+        MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, inline = true, resized = function() scaled() end, top = 34, right = -176, can = can,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, m) end end})
         -- With the big map, the scene and the glow fill the black on both
         -- sides. They sit on the game's own backdrop, so they cover the rest
         -- of the screen the way the black did.
         local wall = m.BlackoutFrame
         if wall then
-          local w1, w2 = wall:CreateTexture(nil, "BACKGROUND", nil, 1), wall:CreateTexture(nil, "BACKGROUND", nil, 2)
-          for _, t in ipairs({w1, w2}) do t:SetAllPoints(); t:SetVertexColor(.6, .6, .66) end
+          -- Two pictures on each side, each the size the scene has in the other
+          -- windows. Stretched over the whole screen it looked blown up.
           local rim = CreateFrame("Frame", nil, wall)
           rim:SetAllPoints(m); rim:SetFrameLevel(wall:GetFrameLevel() + 3); rim:EnableMouse(false)
-          MW.glow(rim, 80, 1)
-          local was1, was2
+          MW.glow(rim, 40, .7)
+          local parts = {}
+          for n = 1, 4 do
+            local q = {left = n <= 2, top = n % 2 == 1, at = ({.2, .66, .4, .84})[n]}
+            q.a = wall:CreateTexture(nil, "BACKGROUND", nil, 1); q.b = wall:CreateTexture(nil, "BACKGROUND", nil, 2)
+            q.b:SetAllPoints(q.a)
+            q.line = wall:CreateTexture(nil, "BORDER"); q.line:SetColorTexture(1, .79, .36, .8); q.line:SetHeight(2)
+            q.line:SetPoint(q.top and "BOTTOMLEFT" or "TOPLEFT", q.a); q.line:SetPoint(q.top and "BOTTOMRIGHT" or "TOPRIGHT", q.a)
+            parts[n] = q
+          end
+          local was1, was2, wasW
           rim:SetScript("OnUpdate", function()
+            local W, H = wall:GetWidth(), wall:GetHeight()
+            local w = (W - m:GetWidth() * m:GetScale()) / 2
+            if w > 4 and w ~= wasW then
+              wasW = w
+              local h = H / 2 - 3
+              local u = math.min(.5, w / h * 9 / 16) / 2 -- how much of a 16 by 9 picture fits
+              for _, q in ipairs(parts) do
+                local side = (q.top and "TOP" or "BOTTOM") .. (q.left and "LEFT" or "RIGHT")
+                q.a:ClearAllPoints(); q.a:SetPoint(side, wall, side); q.a:SetSize(w, h)
+                local c = math.max(u, math.min(1 - u, q.at))
+                q.a:SetTexCoord(c - u, c + u, 0, 1); q.b:SetTexCoord(c - u, c + u, 0, 1)
+              end
+            end
             local f1, f2 = MW.scene:GetTexture(), MW.scene2:GetTexture()
-            if f1 ~= was1 then was1 = f1; w1:SetTexture(f1) end
-            if f2 ~= was2 then was2 = f2; w2:SetTexture(f2) end
-            w2:SetAlpha(MW.scene2:GetAlpha())
+            if f1 ~= was1 then was1 = f1; for _, q in ipairs(parts) do q.a:SetTexture(f1) end end
+            if f2 ~= was2 then was2 = f2; for _, q in ipairs(parts) do q.b:SetTexture(f2) end end
+            local k = MW.scene2:GetAlpha()
+            for _, q in ipairs(parts) do q.b:SetAlpha(k) end
           end)
         end
         if m.NavBar then hooksecurefunc(m.NavBar, "SetPoint", nav) end
@@ -2477,11 +2514,278 @@ do
         if bg and bg.SetAlpha then bg:SetAlpha(.4) end
         MW.paintScene()
       end
-      front:Show(); header(); nav(); MW.place()
+      front:Show(); header(); nav(); icons(); scaled(); MW.place()
     end
     local function go() GHN:Safe("World map look", dressMap) end
     m:HookScript("OnShow", go)
     m:HookScript("OnHide", function() if front then front:Hide(); back:Hide() end end)
     for _, k in ipairs({"SynchronizeDisplayState", "Minimize", "Maximize"}) do if type(m[k]) == "function" then hooksecurefunc(m, k, go) end end
+  end
+
+  -- ================================================== bank by expansion ==
+  -- Under the bank window: how much you have from each expansion, across every
+  -- tab. Click one to see just those things; take one out, or all of them.
+  do
+    local COLS, CELL, ROWS, WIDE = 18, 39, 4, 738
+    local groups, picked, job, panel, scroll, loading = {}, nil, nil, nil, 0, false
+    local rows, cells, wanted, dimmed = {}, {}, {}, false
+    local function on() return GHN.db and GHN:AlertOption("bankExpansion") end
+    local function bank() return BankFrame and (BankFrame.BankPanel or BankPanel) end
+    local function open() local b = bank(); return b and b:IsVisible() and b or nil end
+    local function kindOf(b) return (Enum.BankType and call(b.GetActiveBankType, b) == Enum.BankType.Account) and "Account" or "Character" end
+    local function tabsOf(kind)
+      local list = {}
+      for name, id in pairs(Enum.BagIndex or {}) do
+        local n = tostring(name):match("^" .. kind .. "BankTab_(%d+)$")
+        if n then list[#list + 1] = {id = id, n = tonumber(n)} end
+      end
+      table.sort(list, function(x, y) return x.n < y.n end)
+      return list
+    end
+    local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local function expName(id) return _G["EXPANSION_NAME" .. id] or ("Expansion " .. id) end
+    local function read()
+      local b = open()
+      groups, loading = {}, false
+      if not b then return end
+      for _, tab in ipairs(tabsOf(kindOf(b))) do
+        for slot = 1, plain(call(C_Container.GetContainerNumSlots, tab.id)) or 0 do
+          local it = call(C_Container.GetContainerItemInfo, tab.id, slot)
+          local link, id = it and plain(it.hyperlink), it and plain(it.itemID)
+          if id then
+            local name, _, quality, _, _, _, _, _, _, _, _, _, _, _, exp, _, reagent = call(info, link or id)
+            exp = plain(exp)
+            if not plain(name) and C_Item and C_Item.RequestLoadItemDataByID and not (C_PetJournal and link and link:find("battlepet:")) then
+              loading = true; call(C_Item.RequestLoadItemDataByID, id)
+            end
+            local key = type(exp) == "number" and exp or -1
+            local g = groups[key]
+            if not g then g = {key = key, items = {}, tabs = {}}; groups[key] = g end
+            g.items[#g.items + 1] = {bag = tab.id, slot = slot, id = id, link = link, icon = plain(it.iconFileID), count = plain(it.stackCount) or 1,
+              quality = plain(it.quality) or plain(quality) or 1, reagent = plain(reagent) == true, name = plain(name) or ""}
+            g.tabs[tab.n] = true
+          end
+        end
+      end
+      for _, g in pairs(groups) do
+        table.sort(g.items, function(x, y)
+          if x.quality ~= y.quality then return x.quality > y.quality end
+          if x.name ~= y.name then return x.name < y.name end
+          return x.bag * 1000 + x.slot < y.bag * 1000 + y.slot
+        end)
+      end
+    end
+
+    -- Moving: one pick up and one put down each, a few at a time, and only
+    -- into free slots. It stops when your bags are full or the bank closes.
+    local function freeSlot(it, held)
+      for _, bag in ipairs(it.reagent and {5, 0, 1, 2, 3, 4} or {0, 1, 2, 3, 4}) do
+        for slot = 1, plain(call(C_Container.GetContainerNumSlots, bag)) or 0 do
+          local k = bag * 1000 + slot
+          if not held[k] and not call(C_Container.GetContainerItemInfo, bag, slot) then return bag, slot, k end
+        end
+      end
+    end
+    local paintPanel
+    local function finish(why)
+      local j = job
+      job = nil
+      if not j then return end
+      local left = 0
+      for _, it in ipairs(j.list) do
+        local now = call(C_Container.GetContainerItemInfo, it.bag, it.slot)
+        if now and plain(now.itemID) == it.id then left = left + 1 end
+      end
+      local got = #j.list - left
+      if #j.list > 1 or why then
+        say("Took out " .. got .. (got == 1 and " thing" or " things") .. " from " .. j.name .. (why and (". " .. why .. (left > 0 and (" " .. left .. " left in the bank.") or "")) or "."))
+      end
+      if panel then read(); paintPanel() end
+    end
+    local function step()
+      local j = job
+      if not j then return end
+      if not open() then return finish("The bank closed.") end
+      if InCombatLockdown and InCombatLockdown() then return finish("You're in a fight.") end
+      if GetCursorInfo and GetCursorInfo() then return end -- you're holding something
+      local waiting, sent = 0, 0
+      for _, it in ipairs(j.list) do
+        if not it.done then
+          local now = call(C_Container.GetContainerItemInfo, it.bag, it.slot)
+          if not now or plain(now.itemID) ~= it.id then it.done = true
+          else
+            waiting = waiting + 1
+            if not plain(now.isLocked) and sent < 5 and (it.tries or 0) < 4 and GetTime() - (it.at or 0) > 1.2 then
+              local bag, slot, k = freeSlot(it, j.held)
+              if not bag then
+                if j.flying and GetTime() - j.flying < 1.5 then return end
+                return finish("Your bags are full.")
+              end
+              it.tries, it.at, j.held[k], j.flying = (it.tries or 0) + 1, GetTime(), true, GetTime()
+              C_Container.PickupContainerItem(it.bag, it.slot)
+              C_Container.PickupContainerItem(bag, slot)
+              if GetCursorInfo and GetCursorInfo() then ClearCursor() end
+              sent = sent + 1
+            elseif (it.tries or 0) >= 4 and GetTime() - (it.at or 0) > 1.5 then it.done = true end
+          end
+        end
+      end
+      if waiting == 0 then finish() end
+    end
+    local function take(list, name)
+      if job then return finish("Stopped.") end
+      local copy = {}
+      for _, it in ipairs(list) do copy[#copy + 1] = {bag = it.bag, slot = it.slot, id = it.id, reagent = it.reagent} end
+      if #copy == 0 then return end
+      job = {list = copy, name = name, held = {}}
+      step(); paintPanel()
+    end
+
+    local function text(parent, font, r, g, b) local t = parent:CreateFontString(nil, "ARTWORK", font); t:SetTextColor(r, g, b); t:SetWordWrap(false); return t end
+    local function button(parent, w, h, label)
+      local b = CreateFrame("Button", nil, parent)
+      b:SetSize(w, h); fill(b, BLUE, TRIM, 1)
+      b.text = text(b, "GameFontNormalSmall", 1, .86, .5); b.text:SetPoint("CENTER"); b.text:SetText(label)
+      local hi = b:CreateTexture(nil, "HIGHLIGHT"); hi:SetAllPoints(); hi:SetColorTexture(1, 1, 1, .14)
+      return b
+    end
+    local function build(parent)
+      panel = CreateFrame("Frame", nil, parent)
+      panel:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 0, -40); panel:SetSize(WIDE, 200)
+      panel:EnableMouse(true); panel:EnableMouseWheel(true)
+      fill(panel, NAVY, TRIM, 2)
+      panel.head = text(panel, "GameFontNormalLarge", 1, .79, .36); panel.head:SetPoint("TOPLEFT", 14, -10)
+      panel.note = text(panel, "GameFontHighlightSmall", .7, .8, .9); panel.note:SetPoint("TOPRIGHT", -44, -14)
+      local fold = button(panel, 24, 20, "-"); fold:SetPoint("TOPRIGHT", -10, -9); panel.fold = fold
+      fold:SetScript("OnClick", function() GHN.db.bankFold = not GHN.db.bankFold or nil; if GHN.db.bankFold then picked = nil end; paintPanel() end)
+      panel:SetScript("OnMouseWheel", function(_, d) scroll = scroll - d; paintPanel() end)
+      local t = 0
+      panel:SetScript("OnUpdate", function(_, dt)
+        t = t + (dt or 0)
+        if t < .25 then return end
+        t = 0
+        GHN:Safe("Bank by expansion", function()
+          if job then step() end
+          local b = open()
+          if not b then return end
+          local kind = kindOf(b)
+          if panel.kind ~= kind or panel.stale or (loading and not job) then
+            if panel.kind ~= kind then picked, scroll = nil, 0 end
+            panel.kind, panel.stale = kind, nil
+            read(); paintPanel()
+          end
+          -- Fade what doesn't belong to the expansion you picked.
+          if (picked or dimmed) and b.EnumerateValidItems then
+            for x, y in b:EnumerateValidItems() do
+              local btn = type(x) == "table" and x or y
+              if type(btn) == "table" and btn.GetBankTabID then
+                local k = (plain(btn:GetBankTabID()) or 0) * 1000 + (plain(btn:GetContainerSlotID()) or 0)
+                btn:SetAlpha((not picked or wanted[k]) and 1 or .22)
+              end
+            end
+            dimmed = picked ~= nil
+          end
+        end)
+      end)
+    end
+    function paintPanel()
+      if not panel then return end
+      local folded = GHN.db.bankFold
+      panel.head:SetText((panel.kind == "Account" and "Warband bank" or "Bank") .. " by expansion")
+      panel.fold.text:SetText(folded and "+" or "-")
+      local list = {}
+      for _, g in pairs(groups) do list[#list + 1] = g end
+      table.sort(list, function(x, y) return x.key < y.key end)
+      if picked and not groups[picked] then picked = nil end
+      panel.note:SetText(job and "Taking things out..." or loading and "Loading items..." or picked and "Click a thing to take out just that one" or "Click one to see what's in it")
+      local half = math.ceil(#list / 2)
+      for i = 1, math.max(#rows, #list) do
+        local g, r = list[i], rows[i]
+        if g and not folded then
+          if not r then
+            r = CreateFrame("Button", nil, panel); r:SetSize(350, 26); rows[i] = r
+            r.bg = r:CreateTexture(nil, "BACKGROUND"); r.bg:SetAllPoints()
+            local hi = r:CreateTexture(nil, "HIGHLIGHT"); hi:SetAllPoints(); hi:SetColorTexture(1, 1, 1, .08)
+            r.name = text(r, "GameFontNormal", 1, .86, .5); r.name:SetPoint("LEFT", 8, 0); r.name:SetWidth(190); r.name:SetJustifyH("LEFT")
+            r.count = text(r, "GameFontHighlight", .75, .85, 1); r.count:SetPoint("RIGHT", -92, 0)
+            r.out = button(r, 80, 20, "Take out"); r.out:SetPoint("RIGHT", -4, 0)
+            r.out:SetScript("OnClick", function() if r.g then GHN:Safe("Bank by expansion", function() take(r.g.items, r.label) end) end end)
+            r:SetScript("OnClick", function() if r.g then picked = picked ~= r.g.key and r.g.key or nil; scroll = 0; paintPanel() end end)
+            r:SetScript("OnEnter", function(self)
+              if not self.g then return end
+              local tabs = {}
+              for n in pairs(self.g.tabs) do tabs[#tabs + 1] = n end
+              table.sort(tabs)
+              GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(self.label, 1, .79, .36)
+              GameTooltip:AddLine((#tabs == 1 and "On tab " or "On tabs ") .. table.concat(tabs, ", "), 1, 1, 1); GameTooltip:Show()
+            end)
+            r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+          end
+          local col = i > half and 1 or 0
+          r.g, r.label = g, g.key < 0 and (loading and "Still loading" or "Not marked") or expName(g.key)
+          r:ClearAllPoints(); r:SetPoint("TOPLEFT", 14 + col * 360, -38 - (i - 1 - col * half) * 29)
+          r.bg:SetColorTexture(unpack(picked == g.key and BLUE or DARK))
+          r.name:SetText(r.label); r.count:SetText(#g.items)
+          r.out.text:SetText(job and "Stop" or "Take out")
+          r:Show()
+        elseif r then r.g = nil; r:Hide() end
+      end
+      local top = folded and 38 or 38 + half * 29 + 8
+      wipe(wanted)
+      local g = picked and groups[picked]
+      local items = g and g.items or {}
+      for _, it in ipairs(items) do wanted[it.bag * 1000 + it.slot] = true end
+      local lines = math.ceil(#items / COLS)
+      scroll = math.max(0, math.min(scroll, lines - ROWS))
+      local shown = math.min(ROWS, lines)
+      for i = 1, ROWS * COLS do
+        local it, c = items[scroll * COLS + i], cells[i]
+        if it and not c then
+          c = CreateFrame("Button", nil, panel); c:SetSize(36, 36); cells[i] = c
+          c:SetPoint("TOPLEFT", 18 + (i - 1) % COLS * CELL, 0)
+          c.icon = c:CreateTexture(nil, "ARTWORK"); c.icon:SetPoint("TOPLEFT", 2, -2); c.icon:SetPoint("BOTTOMRIGHT", -2, 2); c.icon:SetTexCoord(.07, .93, .07, .93)
+          c.edge = c:CreateTexture(nil, "BACKGROUND"); c.edge:SetAllPoints()
+          c.count = c:CreateFontString(nil, "OVERLAY", "NumberFontNormal"); c.count:SetPoint("BOTTOMRIGHT", -3, 3)
+          local hi = c:CreateTexture(nil, "HIGHLIGHT"); hi:SetAllPoints(); hi:SetColorTexture(1, 1, 1, .2)
+          c:SetScript("OnClick", function(self) if self.it and not job then GHN:Safe("Bank by expansion", function() take({self.it}, "the bank") end) end end)
+          c:SetScript("OnEnter", function(self)
+            if not self.it or not self.it.link then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(self.it.link); GameTooltip:Show()
+          end)
+          c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        end
+        if c then
+          c.it = it
+          if it then
+            c:ClearAllPoints(); c:SetPoint("TOPLEFT", 18 + (i - 1) % COLS * CELL, -top - math.floor((i - 1) / COLS) * CELL)
+            c.icon:SetTexture(it.icon); c.count:SetText(it.count > 1 and it.count or "")
+            local q = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[it.quality]
+            c.edge:SetColorTexture(q and q.r or .5, q and q.g or .5, q and q.b or .5, .9)
+          end
+          c:SetShown(it ~= nil)
+        end
+      end
+      if lines > ROWS and not job then panel.note:SetText("Scroll for more. Click a thing to take out just that one") end
+      panel:SetHeight(top + (shown > 0 and shown * CELL + 8 or 0))
+    end
+
+    local bev = CreateFrame("Frame")
+    for _, e in ipairs({"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BAG_UPDATE_DELAYED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "PLAYERBANKSLOTS_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
+    bev:SetScript("OnEvent", function(_, e)
+      if e == "BANKFRAME_CLOSED" then
+        if job then finish("The bank closed.") end
+        picked = nil
+        return
+      end
+      if e == "BANKFRAME_OPENED" then
+        C_Timer.After(0, function()
+          GHN:Safe("Bank by expansion", function()
+            if not on() then if panel then panel:Hide() end return end
+            if not panel and BankFrame then build(BankFrame) end
+            if panel then panel:Show(); panel.stale = true end
+          end)
+        end)
+      elseif panel then panel.stale = true end
+    end)
   end
 end
