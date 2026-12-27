@@ -1,3 +1,7 @@
+# Gear Hunter Navigator v0.8.1
+
+- Open me: bags, chests and caches sitting in your bags get a little glowing bag on them until you open them. You get a line in chat when you pick one up, and a reminder after you log in. Locked boxes aren't marked, because they need a key or a lockpick first. Turn it off in /ghsettings.
+
 # Gear Hunter Navigator v0.8.0
 
 - Auction house prices: every time you open an auction house, Navigator looks up what your things are going for and remembers it. Item tooltips show the price and how old it is.

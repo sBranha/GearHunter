@@ -928,7 +928,7 @@ do
     local id = plain(info.itemID)
     -- Gray: junk by definition, unless you said to keep it or it's a new look.
     if quality == 0 then
-      if plain(info.hasNoValue) then return nil end
+      if plain(info.hasNoValue) or plain(info.hasLoot) then return nil end -- open it, don't sell it
       local keep = GHN.db and GHN.db.junkKeep
       if type(keep) == "table" and keep[id] then return false, "you told me to keep it", info end
       if newLook(link) then return false, "you haven't collected its look yet", info end
@@ -1540,6 +1540,147 @@ do
     tick = 0
     if (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) or (ContainerFrame1 and ContainerFrame1:IsShown()) then
       pcall(GHN.RefreshAuctionMarks, GHN)
+    end
+  end)
+end
+
+-- ======================================================= open me ==
+-- Bags, chests and caches you're carrying around and haven't opened: a little
+-- glowing bag on the slot, and a line in chat when you get one.
+do
+  local kinds = {} -- itemID -> true/false, from the game's own tooltip
+  local function tooltipSays(bag, slot, id)
+    local info = C_TooltipInfo and call(C_TooltipInfo.GetBagItem, bag, slot)
+    local lines = info and plain(info.lines)
+    if type(lines) ~= "table" or #lines == 0 then return nil end
+    local open, locked = false, false
+    for _, l in ipairs(lines) do
+      local t = plain(l.leftText)
+      if type(t) == "string" then
+        if ITEM_OPENABLE and t:find(ITEM_OPENABLE, 1, true) then open = true end
+        if LOCKED and t == LOCKED then locked = true end
+      end
+    end
+    return open, locked
+  end
+  -- Everything in your bags waiting to be opened. Locked boxes don't count:
+  -- they need a key or a lockpick first.
+  function GHN:FindUnopened()
+    local out = {}
+    if not (C_Container and C_Container.GetContainerNumSlots) then return out end
+    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
+      for slot = 1, call(C_Container.GetContainerNumSlots, bag) or 0 do
+        local info = call(C_Container.GetContainerItemInfo, bag, slot)
+        local id = info and plain(info.itemID)
+        if id then
+          local loot = plain(info.hasLoot) == true
+          if loot or kinds[id] == nil then
+            local open, locked = tooltipSays(bag, slot, id)
+            if open ~= nil and not loot then kinds[id] = open end
+            loot = (loot or open) and not locked
+          else
+            loot = kinds[id] and not select(2, tooltipSays(bag, slot, id))
+          end
+          if loot then
+            out[#out + 1] = {bag = bag, slot = slot, id = id, link = plain(info.hyperlink), count = plain(info.stackCount) or 1}
+          end
+        end
+      end
+    end
+    return out
+  end
+
+  local marks2 = {}
+  local function markOn(b)
+    local m = marks2[b]
+    if m then return m end
+    m = CreateFrame("Frame", nil, b)
+    m:SetAllPoints(b); m:SetFrameLevel(b:GetFrameLevel() + 5)
+    local glow = m:CreateTexture(nil, "OVERLAY")
+    glow:SetPoint("TOPLEFT", -3, 3); glow:SetPoint("BOTTOMRIGHT", 3, -3)
+    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    glow:SetBlendMode("ADD"); glow:SetVertexColor(1, 0.8, 0.2, 1); glow:SetTexCoord(0.2, 0.8, 0.2, 0.8)
+    local t = m:CreateTexture(nil, "OVERLAY", nil, 3)
+    t:SetSize(18, 18); t:SetPoint("BOTTOMLEFT", 0, 0)
+    t:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
+    t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local ag = m:CreateAnimationGroup(); ag:SetLooping("BOUNCE")
+    local a = ag:CreateAnimation("Alpha"); a:SetFromAlpha(1); a:SetToAlpha(0.45); a:SetDuration(0.7)
+    m.anim = ag
+    m:Hide()
+    marks2[b] = m
+    return m
+  end
+  local waiting = {} -- item IDs to open, for the tooltip
+  function GHN:RefreshOpenMarks(list)
+    local want = {}
+    wipe(waiting)
+    if opt("openMark") then
+      for _, o in ipairs(list or self:FindUnopened()) do want[o.bag .. ":" .. o.slot] = true; waiting[o.id] = true end
+    end
+    eachBagButton(function(b)
+      local bag, slot = b.GetBagID and b:GetBagID(), b.GetID and b:GetID()
+      if bag and slot and want[bag .. ":" .. slot] then
+        local m = markOn(b)
+        if not m:IsShown() then m:Show(); m.anim:Play() end
+      elseif marks2[b] then marks2[b].anim:Stop(); marks2[b]:Hide() end
+    end)
+  end
+
+  -- One line in chat when you get something to open; a reminder after login.
+  local had
+  local function check()
+    local list = GHN:FindUnopened()
+    local now, links, total = {}, {}, 0
+    for _, o in ipairs(list) do
+      now[o.id] = (now[o.id] or 0) + o.count
+      links[o.id] = o.link
+      total = total + o.count
+    end
+    if opt("openMark") then
+      if not had then
+        if total > 0 then
+          local names, n = {}, 0
+          for _, l in pairs(links) do n = n + 1; if n <= 3 then names[n] = l end end
+          say("You have " .. total .. (total == 1 and " thing" or " things") .. " in your bags to open: " .. table.concat(names, ", ") .. (n > 3 and " and more." or "."))
+        end
+      else
+        for id, c in pairs(now) do
+          if c > (had[id] or 0) then say("Open this: " .. (links[id] or "something in your bags") .. (c > 1 and " (you have " .. c .. ")" or "")) end
+        end
+      end
+    end
+    had = now
+    GHN:RefreshOpenMarks(list)
+  end
+
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+      if tooltip ~= GameTooltip or not opt("openMark") then return end
+      if waiting[type(data) == "table" and plain(data.id) or 0] then tooltip:AddLine("Hey, open this!", 1, .85, .3) end
+    end)
+  end
+
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED"}) do pcall(ev.RegisterEvent, ev, e) end
+  local queued, ready
+  ev:SetScript("OnEvent", function(_, e)
+    -- Bags fill in piece by piece after login: wait, then say it once.
+    if e == "BAG_UPDATE_DELAYED" and not ready then return end
+    if queued then return end
+    queued = true
+    C_Timer.After(e == "PLAYER_ENTERING_WORLD" and 9 or 0.7, function()
+      queued, ready = nil, true
+      GHN:Safe("Things to open", check)
+    end)
+  end)
+  local tick = 0
+  ev:SetScript("OnUpdate", function(_, el)
+    tick = tick + (el or 0)
+    if tick < 1 then return end
+    tick = 0
+    if (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) or (ContainerFrame1 and ContainerFrame1:IsShown()) then
+      pcall(GHN.RefreshOpenMarks, GHN)
     end
   end)
 end

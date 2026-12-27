@@ -21,7 +21,8 @@ local OPTIONS = {
   {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},
   {key = "altGear", label = "Tell me when another character has better gear for me", tip = "Only counts gear you could send over, not soulbound gear. /ghalts lists it.", default = true},
   {key = "altLoot", label = "Tell me when loot is an upgrade for another character", tip = "Only for account bound and bind on equip gear, never soulbound.", default = true},
-  {head = "Junk"},
+  {head = "Your bags"},
+  {key = "openMark", label = "Remind me to open bags and chests", tip = "A little glowing bag on anything in your bags that's waiting to be opened, and a line in chat when you get one.", default = true},
   {key = "junkMark", label = "Put a coin on junk in my bags", tip = "Marks gray items and white armor and weapons and adds a Sell button to vendors. Skips upgrades, gear sets and looks you haven't collected.", default = true},
   {key = "junkSell", label = "Sell it by itself when I open a vendor", tip = "Sells up to 12 marked items each time, so you can always buy them back.", default = false},
   {head = "Updates"},
@@ -76,6 +77,7 @@ for _, o in ipairs(OPTIONS) do
       if o.set then o.set(v) end
       if GHN.RefreshMapDiscoveryPins then pcall(GHN.RefreshMapDiscoveryPins, GHN) end
       if GHN.RefreshAuctionMarks then pcall(GHN.RefreshAuctionMarks, GHN) end
+      if GHN.RefreshOpenMarks then pcall(GHN.RefreshOpenMarks, GHN) end
       if GHN.RefreshJunkCoins then pcall(GHN.RefreshJunkCoins, GHN) end
     end)
     cb:SetScript("OnEnter", function(self)

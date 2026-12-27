@@ -8,6 +8,10 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.8.1",title="Open me",items={
+        "Bags, chests and caches you're carrying get a little glowing bag until you open them, and you get a line in chat when you pick one up.",
+        "Locked boxes aren't marked: they need a key or a lockpick first."},
+        how="Open your bags. Turn it off in /ghsettings."},
     {version="0.8.0",title="Auction house prices",items={
         "Open an auction house and Navigator looks up what your things are going for. Tooltips show the price from then on.",
         "Things that should sell get a mark in your bags. Gear and one-offs are listed apart as long shots, because an asking price isn't a sale.",
