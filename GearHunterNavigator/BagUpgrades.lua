@@ -3102,7 +3102,8 @@ do
               end
             end
           end)
-          stand(top, "nameSpot", {x = math.floor((a:GetWidth() - wide) / 2 + .5), y = 12, size = 1}, "TOPLEFT", wide, high, function(q)
+          if ARRANGING and GHN.db.nameSpot and GHN.db.nameSpot.y == 12 then GHN.db.nameSpot.y = 24 end -- up a little, for the line below
+          stand(top, "nameSpot", {x = math.floor((a:GetWidth() - wide) / 2 + .5), y = 24, size = 1}, "TOPLEFT", wide, high, function(q)
             local size = math.max(8, math.floor(base * q.size + .5))
             letter(under, size, "THICKOUTLINE")
             for _, x in ipairs(shine) do letter(x.t, size, "THICKOUTLINE") end
@@ -3117,6 +3118,45 @@ do
             end
           end)
         end
+        -- Under the name: how many are in the guild and how many are on. Hover
+        -- to see who, click for the game's own guild window.
+        local line = CreateFrame("Button", nil, a); line:SetFrameLevel(a:GetFrameLevel() + 450)
+        local count = line:CreateFontString(nil, "OVERLAY"); count:SetPoint("CENTER")
+        stand(line, "countSpot", {x = math.floor(a:GetWidth() / 2 - 110 + .5), y = 13, size = 1}, "TOPLEFT", 220, 16, function(q)
+          count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(7, math.floor(13 * q.size + .5)), "OUTLINE")
+        end)
+        count:SetTextColor(.95, .9, .78)
+        local function number(n) n = plain(n); return type(n) == "number" and n or nil end
+        local function tally()
+          local ok, all, on = pcall(GetNumGuildMembers)
+          all, on = ok and number(all), ok and number(on)
+          count:SetText(all and all > 0 and ("%d %s, |cff5dff6a%d online|r"):format(all, all == 1 and "member" or "members", on or 0) or "")
+        end
+        local function ask() if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end; tally() end
+        line:RegisterEvent("GUILD_ROSTER_UPDATE")
+        line:SetScript("OnEvent", function(self) if self:IsVisible() then tally() end end)
+        line:SetScript("OnShow", ask); ask()
+        line:SetScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:AddLine("Online now", 1, .82, .34)
+          local ok, all = pcall(GetNumGuildMembers)
+          local shown, more = 0, 0
+          for n = 1, ok and number(all) or 0 do
+            local good, who, _, _, level, _, zone, _, _, on, _, class = pcall(GetGuildRosterInfo, n)
+            who = good and plain(who)
+            if who and plain(on) then
+              if shown < 25 then
+                shown = shown + 1
+                class = plain(class)
+                local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class] or {r = 1, g = 1, b = 1}
+                GameTooltip:AddDoubleLine(("%s  %s"):format(tostring(who):match("^[^-]+") or who, tostring(plain(level) or "")), plain(zone) or "", c.r, c.g, c.b, .75, .75, .75)
+              else more = more + 1 end
+            end
+          end
+          if more > 0 then GameTooltip:AddLine("and " .. more .. " more", .75, .75, .75) end
+          GameTooltip:AddLine("Click to open your guild window", .5, .8, 1); GameTooltip:Show()
+        end)
+        line:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        line:SetScript("OnClick", function() if ToggleGuildFrame and not InCombatLockdown() then ToggleGuildFrame() end end)
         -- Far left, the crest from gearhunter.net (kept under an old art name:
         -- the game only finds new files after a full restart).
         local crest = CreateFrame("Frame", nil, a)
