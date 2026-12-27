@@ -893,3 +893,222 @@ do
     end
   end)
 end
+
+-- =========================================================== junk gear ==
+-- White armor and weapons are vendor money. They get a coin in your bags, and
+-- a Sell Junk button on every vendor (or they sell by themselves, if you turn
+-- that on). Anything you could miss is left alone.
+do
+  local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local MAX_SELL = 12 -- what a vendor lets you buy back
+  local kept, looks = {}, {}
+
+  -- A look you haven't collected yet is worth more than the copper.
+  local function newLook(link)
+    local T = C_TransmogCollection
+    if not (T and T.GetItemInfo and T.PlayerHasTransmogItemModifiedAppearance) then return false end
+    if looks[link] then return false end
+    local _, source = call(T.GetItemInfo, link)
+    source = plain(source)
+    if not source then return false end
+    if plain(call(T.PlayerHasTransmogItemModifiedAppearance, source)) == false then
+      -- Only if this character can collect it; plate is just plate to a mage.
+      local _, can = call(T.PlayerCanCollectSource, source)
+      return plain(can) ~= false
+    end
+    looks[link] = true
+    return false
+  end
+
+  -- Is this bag slot junk? Returns true, or false and why it's being kept.
+  local function judge(bag, slot, upgrades)
+    local info = call(C_Container.GetContainerItemInfo, bag, slot)
+    local link, quality = info and plain(info.hyperlink), info and plain(info.quality)
+    if not link or quality ~= 1 then return nil end
+    local id = plain(info.itemID)
+    local _, _, _, loc, _, class, sub = call(getInstant, link)
+    loc, class, sub = plain(loc), plain(class), plain(sub)
+    -- Real armor and weapons only: no shirts, tabards, trinkets, tools or fishing poles.
+    if not loc or not SLOTS[loc] or loc == "INVTYPE_TRINKET" then return nil end
+    if not (class == 4 and sub ~= 5 or class == 2 and sub ~= 14 and sub ~= 20) then return nil end
+    if plain(info.hasNoValue) then return nil end
+    if not ilvl(link) then return nil end -- still loading: don't guess
+    local db = GHN.db
+    if db and type(db.junkKeep) == "table" and db.junkKeep[id] then return false, "you told me to keep it", info end
+    if C_Item and C_Item.GetItemSpell and call(C_Item.GetItemSpell, id) then return false, "it does something when used", info end
+    if call(C_Container.GetContainerItemEquipmentSetInfo, bag, slot) == true then return false, "it's in one of your gear sets", info end
+    if upgrades[bag .. ":" .. slot] then return false, "it's an upgrade for you", info end
+    if newLook(link) then return false, "you haven't collected its look yet", info end
+    local who = not plain(info.isBound) and GHN.AltsWhoWant and GHN:AltsWhoWant(link)
+    if who and #who > 0 then return false, "it's an upgrade for " .. who[1].name, info end
+    return true, nil, info
+  end
+
+  function GHN:FindJunkGear()
+    local out, up = {}, {}
+    wipe(kept)
+    if not (C_Container and C_Container.GetContainerNumSlots) then return out end
+    for _, u in ipairs(self:FindBagUpgrades()) do up[u.bag .. ":" .. u.index] = true end
+    if self._bagRetry then return out end -- worn gear not loaded yet, so upgrades aren't known
+    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
+      for slot = 1, call(C_Container.GetContainerNumSlots, bag) or 0 do
+        local junk, why, info = judge(bag, slot, up)
+        if junk then
+          out[#out + 1] = {bag = bag, slot = slot, link = info.hyperlink, id = info.itemID}
+          kept[info.itemID] = kept[info.itemID] or true
+        elseif junk == false then
+          kept[info.itemID] = why
+        end
+      end
+    end
+    return out
+  end
+
+  -- Coins in the bags --------------------------------------------------------
+  local coins = {}
+  local function coinFor(button)
+    local c = coins[button]
+    if c then return c end
+    c = CreateFrame("Frame", nil, button)
+    c:SetAllPoints(button)
+    c:SetFrameLevel(button:GetFrameLevel() + 5)
+    local t = c:CreateTexture(nil, "OVERLAY", nil, 3)
+    t:SetSize(20, 18); t:SetPoint("TOPLEFT", 1, 0)
+    if not pcall(t.SetAtlas, t, "bags-junkcoin", false) then t:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon") end
+    c:Hide()
+    coins[button] = c
+    return c
+  end
+  function GHN:RefreshJunkCoins()
+    local wanted = {}
+    if opt("junkMark") then for _, j in ipairs(self:FindJunkGear()) do wanted[j.bag .. ":" .. j.slot] = true end end
+    eachBagButton(function(button)
+      local bag, slot = button.GetBagID and button:GetBagID(), button.GetID and button:GetID()
+      if bag and slot and wanted[bag .. ":" .. slot] then coinFor(button):Show()
+      elseif coins[button] then coins[button]:Hide() end
+    end)
+  end
+
+  -- Selling ------------------------------------------------------------------
+  local sellButton, selling
+  local function atVendor() return MerchantFrame and MerchantFrame:IsShown() end
+  local function updateButton()
+    if not sellButton then return end
+    local n = opt("junkMark") and #GHN:FindJunkGear() or 0
+    sellButton:SetText("Sell " .. n .. " junk gear")
+    sellButton:SetShown(n > 0)
+    sellButton:SetEnabled(not selling)
+  end
+  function GHN:SellJunkGear()
+    if selling or not atVendor() then return end
+    local list = self:FindJunkGear()
+    if #list == 0 then return end
+    selling = true
+    updateButton()
+    local before, i, sold = GetMoney and GetMoney() or 0, 0, 0
+    local function finish()
+      C_Timer.After(1, function()
+        selling = nil
+        if sold > 0 then
+          local got = math.max(0, (GetMoney and GetMoney() or 0) - before)
+          local left = #GHN:FindJunkGear()
+          say("Sold " .. sold .. " white " .. (sold == 1 and "piece" or "pieces") .. " of gear" ..
+            (got > 0 and GetCoinTextureString and (" for " .. GetCoinTextureString(got)) or "") .. "." ..
+            (left > 0 and atVendor() and (" " .. left .. " left: press the button to sell more.") or "") ..
+            " Changed your mind? Use the vendor's Buyback tab.")
+        end
+        updateButton()
+        pcall(GHN.RefreshJunkCoins, GHN)
+      end)
+    end
+    local function nextOne()
+      i = i + 1
+      local j = list[i]
+      if not j or i > MAX_SELL or not atVendor() then finish() return end
+      -- Things move around in bags: sell only if it's still the same item.
+      local info = call(C_Container.GetContainerItemInfo, j.bag, j.slot)
+      if info and plain(info.hyperlink) == j.link and not info.isLocked then
+        if pcall(C_Container.UseContainerItem, j.bag, j.slot) then sold = sold + 1 end
+      end
+      C_Timer.After(0.2, nextOne)
+    end
+    nextOne()
+  end
+
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({"MERCHANT_SHOW", "MERCHANT_CLOSED", "BAG_UPDATE_DELAYED", "TRANSMOG_COLLECTION_UPDATED"}) do pcall(ev.RegisterEvent, ev, e) end
+  local queued
+  ev:SetScript("OnEvent", function(_, e)
+    if e == "MERCHANT_SHOW" then
+      if not sellButton and MerchantFrame then
+        sellButton = CreateFrame("Button", nil, MerchantFrame, "UIPanelButtonTemplate")
+        sellButton:SetSize(130, 22)
+        sellButton:SetPoint("BOTTOMRIGHT", MerchantFrame, "TOPRIGHT", -4, 1)
+        sellButton:SetScript("OnClick", function() GHN:SellJunkGear() end)
+        sellButton:SetScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()
+          GameTooltip:AddLine("White armor and weapons", 1, .82, .2)
+          for _, j in ipairs(GHN:FindJunkGear()) do GameTooltip:AddLine(j.link) end
+          GameTooltip:AddLine("Up to 12 at a time, so you can always buy them back.", .7, .7, .7, true)
+          GameTooltip:Show()
+        end)
+        sellButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      end
+      C_Timer.After(0.4, function()
+        GHN:Safe("Junk gear", function()
+          updateButton()
+          if opt("junkMark") and opt("junkSell") and atVendor() then GHN:SellJunkGear() end
+        end)
+      end)
+      return
+    end
+    if e == "TRANSMOG_COLLECTION_UPDATED" then wipe(looks) end
+    if queued then return end
+    queued = true
+    C_Timer.After(0.4, function()
+      queued = nil
+      GHN:Safe("Junk gear", function() if atVendor() and not selling then updateButton() end; GHN:RefreshJunkCoins() end)
+    end)
+  end)
+  -- Bags being opened don't fire an event of their own.
+  local tick = 0
+  ev:SetScript("OnUpdate", function(_, el)
+    tick = tick + (el or 0)
+    if tick < 1 then return end
+    tick = 0
+    if (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) or (ContainerFrame1 and ContainerFrame1:IsShown()) then
+      pcall(GHN.RefreshJunkCoins, GHN)
+    end
+  end)
+
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+      if tooltip ~= GameTooltip or not opt("junkMark") then return end
+      local why = kept[type(data) == "table" and plain(data.id) or 0]
+      if why == true then tooltip:AddLine(opt("junkSell") and "Junk: sells at the next vendor" or "Junk: use Sell Junk at a vendor", .85, .75, .4)
+      elseif why then tooltip:AddLine("Not marked as junk: " .. why, .6, .8, 1) end
+    end)
+  end
+
+  -- /ghjunk lists it; /ghjunk keep [item] protects one (again to undo).
+  SLASH_GHJUNK1 = "/ghjunk"
+  SlashCmdList.GHJUNK = function(msg)
+    local id = tonumber((msg or ""):match("item:(%d+)"))
+    if id and GHN.db then
+      GHN.db.junkKeep = type(GHN.db.junkKeep) == "table" and GHN.db.junkKeep or {}
+      GHN.db.junkKeep[id] = not GHN.db.junkKeep[id] or nil
+      say(GHN.db.junkKeep[id] and "I'll keep that one." or "That one counts as junk again.")
+      pcall(GHN.RefreshJunkCoins, GHN)
+      return
+    end
+    local list = GHN:FindJunkGear()
+    if #list == 0 then say("No junk gear in your bags.") else
+      say(#list .. " junk gear in your bags:")
+      for _, j in ipairs(list) do say("  " .. j.link) end
+    end
+    for item, why in pairs(kept) do
+      if why ~= true then say("  Keeping " .. (select(2, call((C_Item and C_Item.GetItemInfo) or GetItemInfo, item)) or ("item " .. item)) .. ": " .. why) end
+    end
+    say("To protect one, type /ghjunk keep, a space, then Shift-click the item.")
+  end
+end

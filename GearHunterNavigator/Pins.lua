@@ -113,7 +113,7 @@ end
 -- you pick up a hunt. Send people to the hunt giver first: {map, x, y, who, how}.
 local HUNTS={
   [96004]={2393,.566,.656,"Astalor Bloodsworn",
-    "Get a Nightmare hunt from him for Batani, Kadani, Janoa or Kursak, then hunt on the Coiled Isle until the boss shows up."},
+    "At the table in his room, take the Nightmare hunt for Batani, Kadani, Janoa or Kursak. In the zone it shows, do rares, chests and world quests until the red crystal glows, then click the crystal on your map to fight."},
 }
 local function activeHunt()
   local id=C_QuestLog and type(C_QuestLog.GetActivePreyQuest)=="function" and call(C_QuestLog.GetActivePreyQuest)

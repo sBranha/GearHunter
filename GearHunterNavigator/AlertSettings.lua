@@ -13,10 +13,13 @@ local OPTIONS = {
   {key = "alertSound", label = "Play a sound", tip = "The warning sound when a rare or treasure is spotted.", default = true},
   {key = "alertBanner", label = "Big text in the middle of the screen", tip = "The raid-warning style message.", default = true},
   {key = "alertChat", label = "Messages in chat", tip = "Alert and map pin messages in the chat window.", default = true},
-  {head = "Your characters"},
+  {head = "Your characters", column = 2},
   {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},
   {key = "altGear", label = "Tell me when another character has better gear for me", tip = "Only counts gear you could send over, not soulbound gear. /ghalts lists it.", default = true},
   {key = "altLoot", label = "Tell me when loot is an upgrade for another character", tip = "Only for account bound and bind on equip gear, never soulbound.", default = true},
+  {head = "Junk gear"},
+  {key = "junkMark", label = "Put a coin on white armor and weapons", tip = "Marks white gear in your bags as junk and adds a Sell button to vendors. Skips upgrades, gear sets and looks you haven't collected.", default = true},
+  {key = "junkSell", label = "Sell it by itself when I open a vendor", tip = "Sells up to 12 marked pieces each time, so you can always buy them back.", default = false},
   {head = "Updates"},
   {key = "updateNotice", label = "Tell me when there's a new version", tip = "Compares version numbers with other Navigator users in your guild and group. /ghversion checks now.", default = true},
   {head = "Map"},
@@ -46,16 +49,17 @@ local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
 sub:SetText("Turn alerts, sounds and map pins on or off. Changes apply right away.")
 
-local boxes, y = {}, -64
+local boxes, x, y = {}, 0, -64
 for _, o in ipairs(OPTIONS) do
+  if o.column then x, y = 310, -64 end
   if o.head then
     local h = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h:SetPoint("TOPLEFT", 16, y - 8)
+    h:SetPoint("TOPLEFT", 16 + x, y - 8)
     h:SetText(o.head)
     y = y - 30
   else
     local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    cb:SetPoint("TOPLEFT", 20, y)
+    cb:SetPoint("TOPLEFT", 20 + x, y)
     local text = cb.Text or cb.text
     if not text then
       text = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -67,6 +71,7 @@ for _, o in ipairs(OPTIONS) do
       if GHN.db then GHN.db[o.key] = v end
       if o.set then o.set(v) end
       if GHN.RefreshMapDiscoveryPins then pcall(GHN.RefreshMapDiscoveryPins, GHN) end
+      if GHN.RefreshJunkCoins then pcall(GHN.RefreshJunkCoins, GHN) end
     end)
     cb:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
@@ -84,7 +89,7 @@ local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 note:SetPoint("TOPLEFT", 16, y - 14)
 note:SetWidth(560)
 note:SetJustifyH("LEFT")
-note:SetText("Chat commands still work too: /ghrare, /ghach, /ghdebris, /ghalts.")
+note:SetText("Chat commands still work too: /ghrare, /ghach, /ghdebris, /ghalts, /ghjunk.")
 
 panel:SetScript("OnShow", function()
   for _, b in ipairs(boxes) do b.cb:SetChecked(GHN:AlertOption(b.o.key) and true or false) end
@@ -105,7 +110,7 @@ end
 local function showStandalone()
   if not panel.standalone then
     local f = CreateFrame("Frame", "GearHunterNavigatorSettings", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(620, 680)
+    f:SetSize(650, 480)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
