@@ -2952,38 +2952,13 @@ do
           if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
-            me:SetFrameLevel(a:GetFrameLevel() + 420)
-            -- Where he stands, from the window's bottom left corner, and his size.
-            local spot = {x = -260, y = -10, size = 1}
-            -- TEMPORARY, until the spot is picked: drag him to move him, roll
-            -- the wheel to resize him. The numbers under him go in the line above.
-            local arranging = true
+            me:SetFrameLevel(a:GetFrameLevel() + 420); GHN.db.tabardSpot = nil
+            me:SetSize(378, 588); me:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", -254, -111)
             -- A surprise every time: one of these when the bank opens, another on
             -- every click on them, never the same one twice running.
             local POSES = {{"Wave", 67}, {"Cheer", 68}, {"Flex", 82}, {"Salute", 113}, {"Point", 84}, {"Clap", 80}, {"Roar", 74},
               {"Laugh", 70}, {"Bow", 66}, {"Nod yes", 185}, {"Shake no", 186}, {"Shout", 81}, {"Talk", 60}, {"Blow a kiss", 76},
               {"Shy", 83}, {"Beg", 79}, {"Cry", 77}, {"Chicken", 78}, {"Dance", 69, true}}
-            local note = me:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); note:SetPoint("TOP", me, "BOTTOM", 0, -2)
-            local function stand()
-              local q = arranging and GHN.db.tabardSpot or spot
-              me:SetSize(270 * q.size, 420 * q.size)
-              me:ClearAllPoints(); me:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", q.x, q.y)
-              note:SetText(arranging and ("%s\n%d, %d, %.2f"):format(me.now and me.now[1] or "", q.x, q.y, q.size) or "")
-            end
-            if arranging then
-              GHN.db.tabardSpot = GHN.db.tabardSpot or {x = spot.x, y = spot.y, size = spot.size}
-              local q = GHN.db.tabardSpot
-              me:SetMovable(true); me:EnableMouseWheel(true); me:RegisterForDrag("LeftButton")
-              me:SetScript("OnDragStart", function(self) self.dragged = true; self:StartMoving() end)
-              me:SetScript("OnDragStop", function(self)
-                self.dragged = nil; self:StopMovingOrSizing(); self:SetUserPlaced(false)
-                local x, y, ax, ay = self:GetLeft(), self:GetBottom(), a:GetLeft(), a:GetBottom()
-                if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
-                stand()
-              end)
-              me:SetScript("OnMouseWheel", function(_, d) q.size = math.max(.3, math.min(2, q.size + d * .05)); stand() end)
-            end
-            stand()
             function me:Act(new)
               if new or not self.now then
                 local n
@@ -2991,10 +2966,12 @@ do
                 self.now = n
               end
               self.rest, self.going = nil, 0
-              pcall(self.SetAnimation, self, self.now[2]); stand()
+              pcall(self.SetAnimation, self, self.now[2])
             end
-            me:EnableMouse(true)
-            me:SetScript("OnMouseUp", function(self) if not self.dragged then self:Act(true) end end)
+            -- He overlaps the window, so only the part of him outside it takes
+            -- clicks: the slots behind his shoulder still work.
+            me:EnableMouse(true); me:SetHitRectInsets(60, 128, 20, 110)
+            me:SetScript("OnMouseUp", function(self) self:Act(true) end)
             local function done(self)
               self.rest = true; pcall(self.SetAnimation, self, 0)
             end
