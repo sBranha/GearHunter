@@ -3323,6 +3323,7 @@ do
       m.own = .75 -- like the guild bank's character: the space it fills changes, its scale doesn't
       m:SetIgnoreParentScale(true); m:SetScale(m.own)
       m.px, m.py, m.pz = 0, 0, 0
+      local SIDE = 90
       -- At the very back: the window covers whatever overlaps it.
       if a:GetFrameLevel() < 12 then a:SetFrameLevel(12) end
       m:SetFrameLevel(a:GetFrameLevel() - 10)
@@ -3331,8 +3332,10 @@ do
       function m:Fit()
         local k = a:GetEffectiveScale() / self.own
         local side = letter and letter:IsShown() and letter or a -- the letter you open takes its place, so it steps over
-        self:SetSize(200 * spot.size * k, 280 * spot.size * k)
-        self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", spot.x * k, spot.y * k)
+        -- Some are wide: SIDE is room to spare on the left and right, which takes no clicks.
+        self:SetSize((200 + 2 * SIDE) * spot.size * k, 280 * spot.size * k)
+        self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", (spot.x - SIDE * spot.size) * k, spot.y * k)
+        self:SetHitRectInsets(SIDE * spot.size * k, SIDE * spot.size * k, 0, 0)
         if note then note:SetText(("%s\n%d, %d, %.2f, %d"):format(self.what or "", spot.x, spot.y, spot.size, spot.turn)) end
       end
       function m:Load()
@@ -3371,7 +3374,8 @@ do
           local have = plain((call(GetInboxNumItems)))
           if have and have > 0 then hop() end
         end
-        local w, h = self:GetWidth(), self:GetHeight()
+        local h = self:GetHeight()
+        local w = h * 200 / 280
         for _, l in ipairs(letters) do
           if l.age then
             l.age = l.age + dt / 1.9
@@ -3402,7 +3406,7 @@ do
           local side = letter and letter:IsShown() and letter or a
           local mk, sk, ak = self:GetEffectiveScale(), side:GetEffectiveScale(), a:GetEffectiveScale()
           local x, y, sx, sy = self:GetLeft(), self:GetBottom(), side:GetRight(), side:GetBottom()
-          if x and y and sx and sy then spot.x, spot.y = math.floor((x * mk - sx * sk) / ak + .5), math.floor((y * mk - sy * sk) / ak + .5) end
+          if x and y and sx and sy then spot.x, spot.y = math.floor((x * mk - sx * sk) / ak + SIDE * spot.size + .5), math.floor((y * mk - sy * sk) / ak + .5) end
           self:Fit()
         end)
         m:SetScript("OnMouseWheel", function(self, d)
