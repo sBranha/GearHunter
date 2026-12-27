@@ -2921,6 +2921,21 @@ do
 
     -- The guild bank is a window of its own, with its own art.
     local GW, gpages, refit = nil, {}, nil
+    -- The row of buttons goes in the middle under the window.
+    local function middle()
+      local one, last = GuildBankFrameTab1, nil
+      for n = 4, 1, -1 do
+        local t = _G["GuildBankFrameTab" .. n]
+        if t and t:IsShown() then last = last or t end
+      end
+      local l, r = one and one:GetLeft(), last and last:GetRight()
+      if not l or not r then return end
+      local x = math.floor((GuildBankFrame:GetWidth() - (r - l)) / 2 + .5)
+      if x ~= one.ghnX then
+        one.ghnX = x
+        one:ClearAllPoints(); one:SetPoint("TOPLEFT", GuildBankFrame, "BOTTOMLEFT", x, -20)
+      end
+    end
     local function dressGuild()
       local a = GuildBankFrame
       if not a or not GHN.db or not GHN:AlertOption("bankLook") then return end
@@ -3233,11 +3248,13 @@ do
           for tab, q in pairs(gpages) do
             local on = tab.LeftActive and tab.LeftActive:IsShown()
             q.bg:SetColorTexture(unpack(on and BLUE or DARK)); q.halo:SetShown(on == true)
+            if tab.Text then tab.Text:SetWidth(tab:GetWidth() - 4) end -- the whole word at any size
           end
+          middle()
         end)
         a:HookScript("OnShow", function() C_Timer.After(0, function() GHN:Safe("Guild bank look", dressGuild) end) end)
       end
-      if GuildBankFrameTab1 then GuildBankFrameTab1:ClearAllPoints(); GuildBankFrameTab1:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 14, -20) end
+      if GuildBankFrameTab1 then GuildBankFrameTab1.ghnX = nil; middle() end
       if GuildBankTab1 then GuildBankTab1:ClearAllPoints(); GuildBankTab1:SetPoint("TOPLEFT", a, "TOPRIGHT", 22, -17) end
       GW.paintScene(); GW.place()
     end
