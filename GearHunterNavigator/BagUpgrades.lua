@@ -1292,7 +1292,7 @@ do
     if busy and j.full then
       say("The auction house isn't answering right now, so I stopped. " .. (j.seen > 0 and "Saved the " .. j.seen .. " prices found so far. " or "") .. "Give it a minute before you try again.")
     end
-    if ok then
+    if ok and not j.quiet then
       local list = GHN:AuctionWorthy()
       local total, n = 0, 0
       for _, s in ipairs(list) do if s.sells then total = total + s.total; n = n + 1 end end
@@ -1304,7 +1304,7 @@ do
       elseif not j.full then
         say("Checked the prices of your things. Nothing in your bags is worth listing right now.")
       end
-    elseif j.seen > 0 and not busy then
+    elseif not ok and j.seen > 0 and not busy and not j.quiet then
       say("Stopped the price check. Saved the " .. j.seen .. " prices found so far.")
     end
     if GHN.RefreshAuctionMarks then pcall(GHN.RefreshAuctionMarks, GHN) end
@@ -1385,10 +1385,10 @@ do
   function GHN:CheckMyPrices()
     if job or not A or not atAuction() then return end
     local when, me = lastAsked(), meKey()
-    local keys
+    local keys, quiet
     if time() - (when[me] or 0) < OWN_WAIT then
       -- Checked lately: only look up things that are new since then.
-      keys = {}
+      keys, quiet = {}, true
       local seen = {}
       for _, i in ipairs(bagList()) do
         if not seen[i.id] and not looked[i.id] and not self:AuctionPrice(i.link) and #keys < 100 then
@@ -1402,7 +1402,7 @@ do
       when[me] = time()
     end
     if #keys == 0 then return end
-    job = {seen = 0, fresh = {}, batches = {}}
+    job = {seen = 0, fresh = {}, batches = {}, quiet = quiet}
     for i = 1, #keys, 100 do
       local b = {}
       for k = i, math.min(i + 99, #keys) do b[#b + 1] = keys[k] end
