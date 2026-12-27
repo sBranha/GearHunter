@@ -1809,10 +1809,11 @@ do
 end
 
 -- ================================================ auction house look ==
--- The auction house window in Gear Hunter's colors: navy panels, gold trim,
--- blue buttons. Only paint: nothing moves and no button works differently.
+-- The auction house window dressed as Gear Hunter: your own spec's scene
+-- behind it, the ornate frame with a glow in your class color, the name in
+-- gold. Only paint: no button moves or works differently.
 do
-  local NAVY, PANEL, TRIM, STEEL, BLUE, DARK, GOLD = {.018, .034, .056, .985}, {.029, .053, .079, .98}, {1, .79, .36, .95}, {.34, .56, .73, .6},
+  local NAVY, PANEL, TRIM, STEEL, BLUE, DARK, GOLD = {.018, .034, .056, .985}, {.012, .026, .045, .64}, {1, .79, .36, .95}, {.34, .56, .73, .6},
     {.045, .24, .46, 1}, {.065, .105, .155, 1}, {.42, .27, .06, 1}
   local done = {}
   local function hide(o) if type(o) == "table" and o.SetAlpha then o:SetAlpha(0) end end
@@ -1832,6 +1833,82 @@ do
     end
     return bg
   end
+  local ART = "Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\Frames\\"
+  local function classColor()
+    local col = RAID_CLASS_COLORS and RAID_CLASS_COLORS[select(2, UnitClass("player")) or ""]
+    if col then return col.r, col.g, col.b end
+    return .52, .81, 1
+  end
+  local function glow(f, spread, alpha)
+    local t = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    t:SetPoint("TOPLEFT", -spread, spread); t:SetPoint("BOTTOMRIGHT", spread, -spread)
+    t:SetTexture(ART .. "MidnightButtonHalo.tga"); t:SetBlendMode("ADD")
+    local cr, cg, cb = classColor()
+    t:SetVertexColor(cr, cg, cb, alpha)
+    return t
+  end
+  local scene
+  local function paintScene()
+    if not scene then return end
+    local GH = GHN.GearEngine
+    local ok, image = pcall(function() return GH and GH.GetCharacterScene and (GH:GetCharacterScene()) end)
+    if ok and image then
+      scene:SetTexture(image); scene:SetVertexColor(.8, .8, .85, 1); scene:Show()
+    else scene:Hide() end
+  end
+  -- Everything that makes it Gear Hunter: scene, frame, name, sparks.
+  local function show(a)
+    local cr, cg, cb = classColor()
+    scene = a:CreateTexture(nil, "BACKGROUND", nil, -7)
+    scene:SetPoint("TOPLEFT", 2, -2); scene:SetPoint("BOTTOMRIGHT", -2, 2)
+    -- Darker at the top, so the name and the search row read well.
+    local shade = a:CreateTexture(nil, "BACKGROUND", nil, -6)
+    shade:SetPoint("TOPLEFT", 2, -2); shade:SetPoint("TOPRIGHT", -2, -2); shade:SetHeight(110)
+    shade:SetColorTexture(1, 1, 1, 1)
+    if shade.SetGradient and CreateColor then shade:SetGradient("VERTICAL", CreateColor(0, .01, .03, .1), CreateColor(0, .01, .03, .88)) else shade:SetColorTexture(0, .01, .03, .5) end
+
+    local over = CreateFrame("Frame", nil, a)
+    over:SetPoint("TOPLEFT", -17, 17); over:SetPoint("BOTTOMRIGHT", 17, -17)
+    over:SetFrameLevel(a:GetFrameLevel() + 400); over:EnableMouse(false)
+    local halo = over:CreateTexture(nil, "BACKGROUND")
+    halo:SetPoint("TOPLEFT", -20, 20); halo:SetPoint("BOTTOMRIGHT", 20, -20)
+    halo:SetTexture(ART .. "ReferenceBlueGlow.tga"); halo:SetBlendMode("ADD"); halo:SetDesaturated(true); halo:SetVertexColor(cr, cg, cb, 1)
+    local edge = over:CreateTexture(nil, "BORDER"); edge:SetAllPoints(); edge:SetTexture(ART .. "ReferenceOrnateBorder.tga")
+
+    -- The name, with a light that runs across it.
+    local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    local name = over:CreateFontString(nil, "OVERLAY"); name:SetFont(font, 21, "OUTLINE")
+    name:SetPoint("TOPLEFT", a, "TOPLEFT", 14, -12); name:SetText("GEAR HUNTER"); name:SetTextColor(1, .82, .34)
+    name:SetShadowColor(cr, cg, cb, .8); name:SetShadowOffset(0, -1)
+    local sub = over:CreateFontString(nil, "OVERLAY"); sub:SetFont(font, 11, "OUTLINE")
+    sub:SetPoint("TOP", name, "BOTTOM", 0, -2); sub:SetText("N  A  V  I  G  A  T  O  R"); sub:SetTextColor(cr, cg, cb)
+    local line = over:CreateTexture(nil, "ARTWORK"); line:SetPoint("TOP", sub, "BOTTOM", 0, 2); line:SetSize(170, 16)
+    line:SetTexture(ART .. "MidnightGlow.tga"); line:SetBlendMode("ADD"); line:SetVertexColor(1, .8, .4, .9)
+    local shine = over:CreateTexture(nil, "OVERLAY", nil, 7); shine:SetTexture("Interface\\Cooldown\\star4"); shine:SetBlendMode("ADD")
+    shine:SetSize(46, 46); shine:SetPoint("CENTER", name, "LEFT", 0, 0); shine:SetAlpha(0)
+    local ag = shine:CreateAnimationGroup(); ag:SetLooping("REPEAT")
+    local function anim(kind, order, dur, delay) local n = ag:CreateAnimation(kind); n:SetOrder(order); n:SetDuration(dur); if delay then n:SetStartDelay(delay) end return n end
+    local up = anim("Alpha", 1, .2, 3.5); up:SetFromAlpha(0); up:SetToAlpha(1)
+    anim("Translation", 2, 1.1):SetOffset(160, 0)
+    local down = anim("Alpha", 3, .25); down:SetFromAlpha(1); down:SetToAlpha(0)
+    ag:Play()
+
+    -- Sparks in your class color, drifting up behind the lists.
+    for i = 1, 14 do
+      local sp = a:CreateTexture(nil, "BACKGROUND", nil, -5)
+      sp:SetTexture("Interface\\Cooldown\\star4"); sp:SetBlendMode("ADD"); sp:SetVertexColor(cr, cg, cb, 1)
+      local size = 10 + (i * 7) % 15
+      sp:SetSize(size, size); sp:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", 20 + (i * 137) % 750, 10 + (i * 53) % 130); sp:SetAlpha(0)
+      local g = sp:CreateAnimationGroup(); g:SetLooping("REPEAT")
+      local t = 5 + (i * 3) % 5
+      local mv = g:CreateAnimation("Translation"); mv:SetOffset(-20 + (i * 29) % 40, 300); mv:SetDuration(t); mv:SetStartDelay((i * 11) % 7 * .5)
+      local a1 = g:CreateAnimation("Alpha"); a1:SetFromAlpha(0); a1:SetToAlpha(.9); a1:SetDuration(t * .3); a1:SetStartDelay((i * 11) % 7 * .5)
+      local a2 = g:CreateAnimation("Alpha"); a2:SetFromAlpha(.9); a2:SetToAlpha(0); a2:SetDuration(t * .5); a2:SetStartDelay((i * 11) % 7 * .5 + t * .5)
+      g:Play()
+    end
+    local at = 0
+    over:SetScript("OnUpdate", function(_, dt) at = (at + (dt or 0)) % 1000; halo:SetAlpha(.72 + .28 * math.sin(at * 1.9)) end)
+  end
   local tabs = {}
   local function paintTabs()
     for tab, bg in pairs(tabs) do
@@ -1847,9 +1924,11 @@ do
       for _, k in ipairs({"Left", "Middle", "Center", "Right", "LeftActive", "MiddleActive", "RightActive"}) do hide(f[k]) end
       if f.LeftActive then
         tabs[f] = fill(f, DARK, TRIM, 1, 3, -2, -3, 2)
+        glow(f, 6, .55)
       else
         local bg = fill(f, header and DARK or BLUE, header and STEEL or TRIM, 1, 0, header and 0 or -1, 0, header and 0 or 1)
         if not header then
+          glow(f, 8, .75)
           f:HookScript("OnEnter", function() bg:SetColorTexture(.075, .38, .65, 1) end)
           f:HookScript("OnLeave", function() bg:SetColorTexture(unpack(BLUE)) end)
         end
@@ -1862,7 +1941,7 @@ do
       fill(f, PANEL, STEEL)
     elseif f.NormalTexture and f.SelectedTexture and f.HighlightTexture then
       -- The category list down the left side.
-      f.NormalTexture:SetDesaturated(true); f.NormalTexture:SetVertexColor(.25, .5, .85)
+      f.NormalTexture:SetDesaturated(true); f.NormalTexture:SetVertexColor(.3, .55, .9); f.NormalTexture:SetAlpha(.7)
       f.SelectedTexture:SetDesaturated(true); f.SelectedTexture:SetVertexColor(1, .79, .36)
     end
   end
@@ -1882,6 +1961,7 @@ do
       done[a] = true
       hide(a.NineSlice); hide(a.Bg); hide(a.TopTileStreaks); hide(a.PortraitContainer); hide(a.portrait)
       fill(a, NAVY, TRIM, 2)
+      show(a)
       if a.MoneyFrameBorder then for _, r in ipairs({a.MoneyFrameBorder:GetRegions()}) do hide(r) end end
       local title = a.TitleContainer and a.TitleContainer.TitleText
       if title then title:SetTextColor(1, .79, .36) end
@@ -1892,7 +1972,7 @@ do
   local ev = CreateFrame("Frame")
   pcall(ev.RegisterEvent, ev, "AUCTION_HOUSE_SHOW")
   local since = 0
-  ev:SetScript("OnEvent", function() C_Timer.After(0, function() GHN:Safe("Auction house look", dress) end) end)
+  ev:SetScript("OnEvent", function() C_Timer.After(0, function() GHN:Safe("Auction house look", function() dress(); paintScene() end) end) end)
   -- Lists make their rows as you scroll, so look again now and then.
   ev:SetScript("OnUpdate", function(_, el)
     since = since + (el or 0)
