@@ -1980,11 +1980,13 @@ do
       name:SetFont(font, 15, "OUTLINE"); name:ClearAllPoints(); name:SetPoint("TOPLEFT", a, "TOPLEFT", 12, -5)
       sub:SetFont(font, 10, "OUTLINE"); sub:ClearAllPoints(); sub:SetPoint("BOTTOMLEFT", name, "BOTTOMRIGHT", 9, 1)
     end
+    if o.plain then name:SetText(""); sub:SetText("") end -- the window's own title says enough
     show2.sub = sub
     local line = over:CreateTexture(nil, "ARTWORK"); line:SetPoint("TOP", o.inline and name or sub, "BOTTOM", 0, 2); line:SetSize(170, 16)
     line:SetTexture(ART .. "MidnightGlow.tga"); line:SetBlendMode("ADD"); line:SetVertexColor(1, .8, .4, .9)
     local shine = over:CreateTexture(nil, "OVERLAY", nil, 7); shine:SetTexture("Interface\\Cooldown\\star4"); shine:SetBlendMode("ADD")
     shine:SetSize(46, 46); shine:SetPoint("CENTER", name, "LEFT", 0, 0); shine:SetAlpha(0)
+    if o.plain then line:Hide(); shine:Hide() end
     local ag = shine:CreateAnimationGroup(); ag:SetLooping("REPEAT")
     local function anim(kind, order, dur, delay) local n = ag:CreateAnimation(kind); n:SetOrder(order); n:SetDuration(dur); if delay then n:SetStartDelay(delay) end return n end
     local up = anim("Alpha", 1, .2, 3.5); up:SetFromAlpha(0); up:SetToAlpha(1)
@@ -2423,6 +2425,16 @@ do
     local function can() -- the game locks some windows in a fight
       return not m.isMaximized and not (InCombatLockdown and InCombatLockdown() and m:IsProtected())
     end
+    -- A long path ran on over the quest search box: make it a bit smaller
+    -- until it fits.
+    local function fitPath()
+      local bar, room = m.NavBar, m.TitleCanvasSpacerFrame
+      local last = bar and type(bar.navList) == "table" and bar.navList[#bar.navList]
+      if not last or not room or not last:GetRight() or not bar:GetLeft() or not room:GetRight() then return end
+      local want = last:GetRight() - bar:GetLeft() + 12
+      local k = math.max(.6, math.min(1, (room:GetRight() - room:GetLeft() - 14) / want))
+      if math.abs(bar:GetScale() - k) > .01 then bar:SetScale(k); nav() end
+    end
     local function scaled() -- the frame and the glow keep the map's size
       if not MW then return end
       local v = m.isMaximized and 1 or tonumber(GHN.db.mapScale) or 1
@@ -2451,7 +2463,8 @@ do
     local function nav() -- where the round picture was
       if busy or not MW or not on() or not m.NavBar or not m.TitleCanvasSpacerFrame then return end
       busy = true
-      m.NavBar:SetPoint("TOPLEFT", m.TitleCanvasSpacerFrame, "TOPLEFT", 10, -25)
+      local k = m.NavBar:GetScale()
+      m.NavBar:SetPoint("TOPLEFT", m.TitleCanvasSpacerFrame, "TOPLEFT", 10 / k, -25 / k)
       busy = false
     end
     local function dressMap()
@@ -2507,7 +2520,11 @@ do
             for _, q in ipairs(parts) do q.b:SetAlpha(k) end
           end)
         end
-        if m.NavBar then hooksecurefunc(m.NavBar, "SetPoint", nav) end
+        if m.NavBar then
+          hooksecurefunc(m.NavBar, "SetPoint", nav)
+          local t, watch = 0, CreateFrame("Frame", nil, front)
+          watch:SetScript("OnUpdate", function(_, dt) t = t + (dt or 0); if t > .2 then t = 0; GHN:Safe("World map look", fitPath) end end)
+        end
         -- Let the scene show through behind the quest list.
         local q = QuestMapFrame and QuestMapFrame.QuestsFrame
         local bg = q and ((q.ScrollFrame and q.ScrollFrame.Background) or q.Background)
@@ -2823,7 +2840,7 @@ do
         for _, k in ipairs({"NineSlice", "Bg", "TopTileStreaks", "PortraitContainer", "portrait", "Background"}) do hide(a[k]) end
         hide(b.NineSlice); hide(b.EdgeShadows)
         fill(a, NAVY, TRIM, 2)
-        BW = window(a, {key = "bankWin", scale = 1, wide = 660, inline = true, top = 34,
+        BW = window(a, {key = "bankWin", scale = 1, wide = 660, inline = true, plain = true, top = 34,
           tall = function() return a:GetHeight() + 58 + (panel and panel:IsShown() and panel:GetHeight() or 0) end,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
         a:SetScale(tonumber(GHN.db.bankWinScale) or 1)
