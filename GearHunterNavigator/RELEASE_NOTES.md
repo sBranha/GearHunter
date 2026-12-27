@@ -3,6 +3,9 @@
 - One big bag: the Combined Backpack gets the Gear Hunter look and sorts itself into sections: open or use, gear, potions and food, crafting, quest items, junk and free space. When your reagent bag is open, its items join the crafting section.
 - It's bigger, and you can drag the top to move it and the bottom right corner to resize it. It remembers both.
 - Nothing moves while your mouse is in the bag, so a click never lands on the wrong item. Items still use, sell and drag the way they always did.
+- Every free slot shows at the bottom, a little smaller.
+- Using separate bags? Click the small bag on your backpack's title bar to get the big one back.
+- The glow around the bag and the auction house is softer and fades all the way out.
 - Turn it off in /ghsettings.
 
 # Gear Hunter Navigator v0.8.3

@@ -11,7 +11,8 @@ GH.supportReleases={
     {version="0.8.4",title="One big bag",items={
         "Your Combined Backpack has the Gear Hunter look and sorts itself into gear, crafting, quest items, junk and more.",
         "Drag the top to move it and the bottom right corner to resize it.",
-        "Nothing moves while your mouse is in the bag."},
+        "Using separate bags? The small bag on your backpack's title bar brings the big one back.",
+        "The glow around the windows is softer and fades all the way out."},
         how="Press B. Turn it off in /ghsettings."},
     {version="0.8.3",title="Level a profession",items={
         "The cheapest way from your skill, or from level 1, to 100: what to make, how many, and a shopping list from your saved auction prices.",
