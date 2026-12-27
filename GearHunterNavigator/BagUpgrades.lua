@@ -2954,57 +2954,62 @@ do
           if made and me and me.TryOn then
             me:SetFrameLevel(a:GetFrameLevel() + 420)
             -- Where he stands, from the window's bottom left corner, and his size.
-            local spot = {x = -260, y = -10, size = 1, pose = 1}
+            local spot = {x = -260, y = -10, size = 1}
             -- TEMPORARY, until the spot is picked: drag him to move him, roll
             -- the wheel to resize him. The numbers under him go in the line above.
             local arranging = true
-            -- name, the game's number for it, and whether it is held
+            -- A surprise every time: one of these when the bank opens, another on
+            -- every click on them, never the same one twice running.
             local POSES = {{"Wave", 67}, {"Cheer", 68}, {"Flex", 82}, {"Salute", 113}, {"Point", 84}, {"Clap", 80}, {"Roar", 74},
-              {"Laugh", 70}, {"Bow", 66}, {"Nod yes", 185}, {"Shake no", 186}, {"Shout", 81}, {"Talk", 60}, {"Blow a kiss", 76}, {"Shy", 83},
-              {"Beg", 79}, {"Cry", 77}, {"Rude", 73}, {"Chicken", 78}, {"Dance", 69, true}, {"Kneel", 75, true}, {"Sit", 72, true},
-              {"Sleep", 71, true}, {"Just stand", 0, true}}
-            local function pose() local q = arranging and GHN.db.tabardSpot or spot; return POSES[q.pose or 1] or POSES[1] end
+              {"Laugh", 70}, {"Bow", 66}, {"Nod yes", 185}, {"Shake no", 186}, {"Shout", 81}, {"Talk", 60}, {"Blow a kiss", 76},
+              {"Shy", 83}, {"Beg", 79}, {"Cry", 77}, {"Chicken", 78}, {"Dance", 69, true}}
             local note = me:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); note:SetPoint("TOP", me, "BOTTOM", 0, -2)
             local function stand()
               local q = arranging and GHN.db.tabardSpot or spot
               me:SetSize(270 * q.size, 420 * q.size)
               me:ClearAllPoints(); me:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", q.x, q.y)
-              note:SetText(arranging and ("%s   (right-click: next pose)\n%d, %d, %.2f, %d"):format(pose()[1], q.x, q.y, q.size, q.pose or 1) or "")
+              note:SetText(arranging and ("%s\n%d, %d, %.2f"):format(me.now and me.now[1] or "", q.x, q.y, q.size) or "")
             end
             if arranging then
               GHN.db.tabardSpot = GHN.db.tabardSpot or {x = spot.x, y = spot.y, size = spot.size}
               local q = GHN.db.tabardSpot
-              me:SetMovable(true); me:EnableMouse(true); me:EnableMouseWheel(true); me:RegisterForDrag("LeftButton")
-              me:SetScript("OnDragStart", function(self) self:StartMoving() end)
+              me:SetMovable(true); me:EnableMouseWheel(true); me:RegisterForDrag("LeftButton")
+              me:SetScript("OnDragStart", function(self) self.dragged = true; self:StartMoving() end)
               me:SetScript("OnDragStop", function(self)
-                self:StopMovingOrSizing(); self:SetUserPlaced(false)
+                self.dragged = nil; self:StopMovingOrSizing(); self:SetUserPlaced(false)
                 local x, y, ax, ay = self:GetLeft(), self:GetBottom(), a:GetLeft(), a:GetBottom()
                 if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
                 stand()
               end)
-              me:SetScript("OnMouseUp", function(self, b)
-                if b ~= "RightButton" then return end
-                q.pose = (q.pose or 1) % #POSES + 1
-                stand(); self:Wave()
-              end)
               me:SetScript("OnMouseWheel", function(_, d) q.size = math.max(.3, math.min(2, q.size + d * .05)); stand() end)
             end
             stand()
-            -- They do their pose when you open the bank, and again now and then.
-            function me:Wave() self.rest = nil; pcall(self.SetAnimation, self, pose()[2]) end
+            function me:Act(new)
+              if new or not self.now then
+                local n
+                repeat n = POSES[math.random(#POSES)] until n ~= self.now
+                self.now = n
+              end
+              self.rest, self.going = nil, 0
+              pcall(self.SetAnimation, self, self.now[2]); stand()
+            end
+            me:EnableMouse(true)
+            me:SetScript("OnMouseUp", function(self) if not self.dragged then self:Act(true) end end)
+            local function done(self)
+              self.rest = true; pcall(self.SetAnimation, self, 0)
+            end
             pcall(me.SetScript, me, "OnAnimFinished", function(self)
-              if self.rest or pose()[3] then return end
-              self.rest = arranging and 2 or 8; pcall(self.SetAnimation, self, 0)
+              if not self.rest and self.now and not self.now[3] then done(self) end
             end)
             me:SetScript("OnUpdate", function(self, dt)
-              if not self.rest then return end
-              self.rest = self.rest - (dt or 0)
-              if self.rest <= 0 then self:Wave() end
+              if self.rest then return end
+              self.going = (self.going or 0) + (dt or 0)
+              if self.going > 9 then done(self) end -- a dance goes on until it is told to stop
             end)
             function me:Pose()
               pcall(self.SetSheathed, self, true, true) -- empty hands
               pcall(self.SetPortraitZoom, self, 0) -- head to toe
-              self:Wave()
+              self:Act()
             end
             me:SetScript("OnModelLoaded", function(self)
               if self.dressed then self:Pose(); return end
@@ -3017,7 +3022,7 @@ do
               self:Pose()
             end)
             if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, 5976) end
-            function me:Draw() self.dressed = nil; pcall(self.SetUnit, self, "player") end
+            function me:Draw() self.dressed = nil; self:Act(true); pcall(self.SetUnit, self, "player") end
             me:SetScript("OnShow", me.Draw); me:Draw()
           end
           title:SetText("")
