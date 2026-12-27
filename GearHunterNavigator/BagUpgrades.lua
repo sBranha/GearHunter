@@ -2979,11 +2979,18 @@ do
           a.Emblem:SetFrameLevel(a:GetFrameLevel() + 6)
           for _, x in ipairs({a.Emblem:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
           local shield = CreateFrame("Frame", nil, a.Emblem)
-          shield:SetSize(96, 96); shield:SetPoint("BOTTOM", a, "TOP", 0, 10)
+          shield:SetFrameLevel(a:GetFrameLevel() + 430)
           local cloth = shield:CreateTexture(nil, "BACKGROUND"); cloth:SetAllPoints(); cloth:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); cloth:SetTexCoord(.5, 1, 0, 1)
-          local emblem = shield:CreateTexture(nil, "BORDER"); emblem:SetSize(50, 50); emblem:SetPoint("CENTER", 0, 4)
+          local emblem = shield:CreateTexture(nil, "BORDER"); emblem:SetSize(50, 50)
           local rim = shield:CreateTexture(nil, "ARTWORK"); rim:SetAllPoints(); rim:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); rim:SetTexCoord(0, .5, 0, 1)
           if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
+          local ew, eh = emblem:GetSize()
+          stand(shield, "shieldSpot", {x = math.floor(a:GetWidth() / 2 - 48 + .5), y = 10, size = 1}, "TOPLEFT", 96, 96, function(q)
+            local t = math.rad(q.turn or 0)
+            for _, x in ipairs({cloth, emblem, rim}) do x:SetRotation(t) end
+            emblem:SetSize(ew * q.size, eh * q.size)
+            emblem:ClearAllPoints(); emblem:SetPoint("CENTER", -4 * q.size * math.sin(t), 4 * q.size * math.cos(t))
+          end)
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
             me:SetFrameLevel(a:GetFrameLevel() + 420)
