@@ -2922,6 +2922,7 @@ do
     -- The guild bank is a window of its own, with its own art.
     local GW, gpages, refit = nil, {}, nil
     -- The row of buttons goes in the middle under the window.
+    local tabsAt
     local function middle()
       local one, last = GuildBankFrameTab1, nil
       for n = 4, 1, -1 do
@@ -2931,8 +2932,8 @@ do
       local l, r = one and one:GetLeft(), last and last:GetRight()
       if not l or not r then return end
       local x = math.floor((GuildBankFrame:GetWidth() - (r - l)) / 2 + .5)
-      if x ~= one.ghnX then
-        one.ghnX = x
+      if x ~= tabsAt then
+        tabsAt = x
         one:ClearAllPoints(); one:SetPoint("TOPLEFT", GuildBankFrame, "BOTTOMLEFT", x, -20)
       end
     end
@@ -2943,59 +2944,33 @@ do
         for _, x in ipairs({a:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
         hide(a.NineSlice); if a.Emblem then hide(a.Emblem.Left); hide(a.Emblem.Right) end
         fill(a, NAVY, TRIM, 2)
-        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34, crown = 110, resized = function() if refit then refit() end end,
+        GW = window(a, {key = "guildBank", scale = 1.3, wide = 660, inline = true, plain = true, top = 34, crown = 110, resized = function() if refit then refit() end end,
           tall = function() return a:GetHeight() + 58 end,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
-        a:SetScale(tonumber(GHN.db.guildBankScale) or 1)
+        a:SetScale(tonumber(GHN.db.guildBankScale) or 1.3)
         local title = a.TitleText or (a.TitleContainer and a.TitleContainer.TitleText)
         if not title then title = a:CreateFontString(nil, "OVERLAY", "GameFontNormal"); title:SetPoint("TOP", 0, -5) end
         local guild = plain((call(GetGuildInfo, "player")))
         title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
         title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
-        -- TEMPORARY, until the spots are picked: drag to move, wheel to resize,
-        -- Shift and wheel to turn.
-        -- The numbers go in the "spot" tables below. Then ARRANGING = false.
-        local ARRANGING = true
-        local function stand(f, key, spot, corner, w, h, after)
-          local q = spot
-          if ARRANGING then
-            GHN.db[key] = GHN.db[key] or {x = spot.x, y = spot.y, size = spot.size, turn = spot.turn}
-            q = GHN.db[key]
-          else GHN.db[key] = nil end
-          local note = ARRANGING and f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        -- Where everything around the window stands: from one of its corners, with
+        -- a size and a turn. (The saved spots are from when these were picked.)
+        for _, k in ipairs({"tabard", "crest", "shield", "close", "name", "count"}) do GHN.db[k .. "Spot"] = nil end
+        local function stand(f, spot, corner, w, h, after)
           local function put()
             -- Someone with a scale of their own is stretched to keep up with the window.
             local k = f.own and a:GetEffectiveScale() / f.own or 1
-            f:SetSize(w * q.size * k, h * q.size * k)
-            f:ClearAllPoints(); f:SetPoint("BOTTOMLEFT", a, corner, q.x * k, q.y * k)
-            if note then note:SetText(("%d, %d, %.2f, %d"):format(q.x, q.y, q.size, q.turn or 0)) end
-            if after then after(q, k) end
+            f:SetSize(w * spot.size * k, h * spot.size * k)
+            f:ClearAllPoints(); f:SetPoint("BOTTOMLEFT", a, corner, spot.x * k, spot.y * k)
+            if after then after(spot, k) end
           end
           put()
-          if not ARRANGING then return put end
-          note:SetPoint("BOTTOM", f, "TOP", 0, 2)
-          f:SetMovable(true)
-          local g = f -- what you grab: for the name, which lies behind the window, a clear sheet in front of it
-          if key == "nameSpot" then g = CreateFrame("Frame", nil, a); g:SetAllPoints(f); g:SetFrameLevel(a:GetFrameLevel() + 429) end
-          g:EnableMouse(true); g:EnableMouseWheel(true); g:RegisterForDrag("LeftButton")
-          g:SetScript("OnDragStart", function() f.dragged = true; f:StartMoving() end)
-          g:SetScript("OnDragStop", function()
-            f.dragged = nil; f:StopMovingOrSizing(); f:SetUserPlaced(false)
-            local x, y, ax, ay = f:GetLeft(), f:GetBottom(), a:GetLeft(), corner == "TOPLEFT" and a:GetTop() or a:GetBottom()
-            local k = f:GetEffectiveScale() / a:GetEffectiveScale()
-            if x and y and ax and ay then q.x, q.y = math.floor(x * k - ax + .5), math.floor(y * k - ay + .5) end
-            put()
-          end)
-          g:SetScript("OnMouseWheel", function(_, d)
-            if IsShiftKeyDown() then q.turn = ((q.turn or 0) + d * 5 + 180) % 360 - 180
-            else q.size = math.max(.3, math.min(2, q.size + d * .05)) end
-            put()
-          end)
           return put
         end
-        -- In the middle, your guild's own color and emblem in a shield, with
-        -- its name to the right. Standing to the left of the window, your own
+        -- On the right corner, your guild's own color and emblem in a shield.
+        -- Its name goes along the top, behind the window. Standing to the left of the window, your own
         -- character in the guild's tabard.
+        local nameBox, nameText
         local first = GuildBankEmblemBackgroundUL
         if a.Emblem and first then
           a.Emblem:SetFrameLevel(a:GetFrameLevel() + 6)
@@ -3009,7 +2984,7 @@ do
           local rim = shield:CreateTexture(nil, "ARTWORK"); rim:SetAllPoints(); rim:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); rim:SetTexCoord(0, .5, 0, 1)
           if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
           local ew, eh = emblem:GetSize()
-          stand(shield, "shieldSpot", {x = 704, y = -45, size = .65, turn = -35}, "TOPLEFT", 96, 96, function(q)
+          stand(shield, {x = 714, y = -32, size = .65, turn = -35}, "TOPLEFT", 96, 96, function(q)
             local t = math.rad(q.turn or 0)
             for _, x in ipairs({cloth, emblem, rim}) do x:SetRotation(t) end
             emblem:SetSize(ew * q.size, eh * q.size)
@@ -3025,7 +3000,7 @@ do
             -- his own scale never changes; only the space he fills does.
             me.own = .949
             me:SetIgnoreParentScale(true); me:SetScale(me.own)
-            refit = stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q, k)
+            refit = stand(me, {x = -337, y = -151, size = 2}, "BOTTOMLEFT", 270, 420, function(q, k)
               me:SetHitRectInsets(43 * q.size * k, math.max(43 * q.size, 270 * q.size + q.x + 4) * k, 14 * q.size * k, 78 * q.size * k)
               me.turn = math.rad(q.turn or 0); pcall(me.SetFacing, me, me.turn)
             end)
@@ -3044,7 +3019,7 @@ do
               pcall(self.SetAnimation, self, self.now[2])
             end
             me:EnableMouse(true)
-            me:SetScript("OnMouseUp", function(self) if not self.dragged then self:Act(true) end end)
+            me:SetScript("OnMouseUp", function(self) self:Act(true) end)
             local function done(self)
               self.rest = true; pcall(self.SetAnimation, self, 0)
             end
@@ -3091,8 +3066,8 @@ do
           local top = CreateFrame("Frame", nil, a); top:SetFrameLevel(a:GetFrameLevel() - 20) -- behind the window
           local under = top:CreateFontString(nil, "ARTWORK"); under:SetPoint("CENTER")
           under:SetTextColor(.62, .34, .05); under:SetShadowColor(0, 0, 0, 1); under:SetShadowOffset(2, -2)
-          local base = 42
-          repeat letter(under, base, "THICKOUTLINE"); base = base - 1 until base < 16 or under:GetStringWidth() <= a:GetWidth() - 90
+          local base = 44
+          repeat letter(under, base, "THICKOUTLINE"); base = base - 1 until base < 16 or under:GetStringWidth() <= a:GetWidth() - 205 -- room for the count after it
           base = base + 1
           local wide, high, STRIPS, strips = math.ceil(under:GetStringWidth()) + 12, base + 10, 14, {}
           for n = 1, STRIPS do
@@ -3129,13 +3104,14 @@ do
               end
             end
           end)
-          if ARRANGING and GHN.db.nameSpot and GHN.db.nameSpot.y == 12 then GHN.db.nameSpot.y = 24 end -- up a little, for the line below
-          stand(top, "nameSpot", {x = math.floor((a:GetWidth() - wide) / 2 + .5), y = 24, size = 1}, "TOPLEFT", wide, high, function(q)
-            local size = math.max(8, math.floor(base * q.size + .5))
+          nameBox, nameText = top, under
+          top:SetSize(wide, high)
+          do
+            local size = base
             letter(under, size, "THICKOUTLINE")
             for _, x in ipairs(shine) do letter(x.t, size, "THICKOUTLINE") end
             -- The letters fill about the middle three quarters of their line.
-            local tall, all = size * .78 / STRIPS, high * q.size
+            local tall, all = size * .78 / STRIPS, high
             for n, x in ipairs(strips) do
               letter(x.t, size, "THICKOUTLINE")
               x.f:ClearAllPoints()
@@ -3143,21 +3119,31 @@ do
               x.f:SetPoint("TOPLEFT", top, "LEFT", 0, n == 1 and all or y + tall / 2)
               x.f:SetPoint("BOTTOMRIGHT", top, "RIGHT", 0, -all)
             end
-          end)
+          end
         end
         -- Under the name: how many are in the guild and how many are on. Hover
         -- to see who, click for the game's own guild window.
         local line = CreateFrame("Button", nil, a); line:SetFrameLevel(a:GetFrameLevel() + 450)
         local count = line:CreateFontString(nil, "OVERLAY"); count:SetPoint("CENTER")
-        stand(line, "countSpot", {x = math.floor(a:GetWidth() / 2 - 110 + .5), y = 13, size = 1}, "TOPLEFT", 220, 16, function(q)
-          count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", math.max(7, math.floor(13 * q.size + .5)), "OUTLINE")
-        end)
+        line:SetHeight(16)
+        count:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
+        -- The name and the count sit side by side, centered together.
+        local function together()
+          local name, under = nameBox, nameText
+          if not name then line:SetPoint("BOTTOM", a, "TOP", 0, 17); line:SetWidth(200); return end
+          local w, c = under:GetStringWidth(), math.max(1, count:GetStringWidth())
+          local x = (a:GetWidth() - w - 5 - c) / 2
+          name:ClearAllPoints(); name:SetPoint("BOTTOMLEFT", a, "TOPLEFT", x - (name:GetWidth() - w) / 2, -2)
+          line:SetWidth(c + 8)
+          line:ClearAllPoints(); line:SetPoint("BOTTOMLEFT", a, "TOPLEFT", x + w + 1, 17)
+        end
         count:SetTextColor(.95, .9, .78)
         local function number(n) n = plain(n); return type(n) == "number" and n or nil end
         local function tally()
           local ok, all, on = pcall(GetNumGuildMembers)
           all, on = ok and number(all), ok and number(on)
           count:SetText(all and all > 0 and ("%d %s, |cff5dff6a%d online|r"):format(all, all == 1 and "member" or "members", on or 0) or "")
+          together()
         end
         local function ask() if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end; tally() end
         line:RegisterEvent("GUILD_ROSTER_UPDATE")
@@ -3190,16 +3176,16 @@ do
         crest:SetFrameLevel(a:GetFrameLevel() + 430)
         -- The picture has a wide clear edge, so its corners aren't cut off when turned.
         local c = crest:CreateTexture(nil, "ARTWORK"); c:SetPoint("CENTER"); c:SetTexture(ART .. "MidnightEdgeAura.tga")
-        stand(crest, "crestSpot", {x = -17, y = -44, size = .75, turn = 35}, "TOPLEFT", 84, 84, function(q)
+        stand(crest, {x = -30, y = -30, size = .75, turn = 35}, "TOPLEFT", 84, 84, function(q)
           c:SetSize(84 * 256 / 180 * q.size, 84 * 256 / 180 * q.size); c:SetRotation(math.rad(q.turn or 0))
         end)
         local X = a.CloseButton
         if X then
           local w, h = X:GetSize()
           X:SetFrameLevel(a:GetFrameLevel() + 440)
-          stand(X, "closeSpot", {x = 761, y = 106, size = 1}, "TOPLEFT", w, h)
+          stand(X, {x = 780, y = -11, size = 1}, "TOPLEFT", w, h)
         end
-        a:SetClampRectInsets(-310, 0, 124, 0)
+        a:SetClampRectInsets(-210, 0, 124, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
@@ -3254,7 +3240,7 @@ do
         end)
         a:HookScript("OnShow", function() C_Timer.After(0, function() GHN:Safe("Guild bank look", dressGuild) end) end)
       end
-      if GuildBankFrameTab1 then GuildBankFrameTab1.ghnX = nil; middle() end
+      if GuildBankFrameTab1 then tabsAt = nil; middle() end
       if GuildBankTab1 then GuildBankTab1:ClearAllPoints(); GuildBankTab1:SetPoint("TOPLEFT", a, "TOPRIGHT", 22, -17) end
       GW.paintScene(); GW.place()
     end
