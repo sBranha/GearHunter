@@ -4,7 +4,7 @@
 - Click something on the shopping list with the auction house open to search for it.
 - It covers Alchemy, Blacksmithing, Cooking, Enchanting, Engineering, Inscription, Jewelcrafting, Leatherworking and Tailoring for Midnight. Scan all prices first, and open your profession window once to make it more exact.
 - Fixed: the auction house opens on your favorites again. Navigator now checks your prices when you open the Sell page instead.
-- The auction house window has the full Gear Hunter look: your own spec's scene behind it, the ornate frame glowing in your class color, and every page button in one row underneath. It's bigger too, and you can drag the bottom right corner to any size. The background fades through every class and spec's scene, and the glow changes to match. Turn it off in /ghsettings.
+- The auction house window has the full Gear Hunter look: your own spec's scene behind it, the ornate frame glowing in your class color, and every page button in one row underneath. It's bigger too, and you can drag the bottom right corner to any size and the top bar to move it. The background fades through every class and spec's scene, and the glow changes to match. Turn it off in /ghsettings.
 
 # Gear Hunter Navigator v0.8.2
 

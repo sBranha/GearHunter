@@ -11,7 +11,7 @@ GH.supportReleases={
     {version="0.8.3",title="Level a profession",items={
         "The cheapest way from your skill, or from level 1, to 100: what to make, how many, and a shopping list from your saved auction prices.",
         "With the auction house open, click something on the shopping list to search for it.",
-        "The auction house window has the Gear Hunter look: your spec's scene, the ornate frame and a glow in your class color. Turn it off in /ghsettings."},
+        "The auction house window has the Gear Hunter look: scenes for every class, the ornate frame and a glow to match. Drag the top bar to move it and the corner to resize it. Turn it off in /ghsettings."},
         how="Type /ghlevel, or click Level a profession on the auction house window."},
     {version="0.8.2",title="Wanted in chat",items={
         "When someone in trade or guild chat wants something crafted, you get a line saying who's asking, which profession makes it and which of your characters can.",

@@ -1994,7 +1994,44 @@ do
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"); grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
     grip:RegisterForClicks("RightButtonUp")
-    local function size(v) a:SetScale(v); GHN.db.auctionScale = v end
+    -- Drag the top bar to move it. The game puts its windows back in their
+    -- usual place whenever one opens or closes, so put it back in yours.
+    local moving, placing = false, false
+    local function place()
+      local x, y = GHN.db and GHN.db.auctionX, GHN.db and GHN.db.auctionY
+      if placing or moving or type(x) ~= "number" or type(y) ~= "number" then return end
+      placing = true
+      a:ClearAllPoints(); a:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / a:GetScale(), y / a:GetScale())
+      placing = false
+    end
+    hooksecurefunc(a, "SetPoint", place)
+    a:SetMovable(true); a:SetClampedToScreen(true)
+    local function handle(l, t, w, h, r)
+      local d = CreateFrame("Frame", nil, over)
+      d:SetFrameLevel(over:GetFrameLevel() + 4); d:EnableMouse(true); d:RegisterForDrag("LeftButton")
+      d:SetPoint("TOPLEFT", a, "TOPLEFT", l, t); d:SetHeight(h)
+      if r then d:SetPoint("RIGHT", a, "RIGHT", r, 0) else d:SetWidth(w) end
+      d:SetScript("OnDragStart", function() moving = true; a:StartMoving() end)
+      local function drop()
+        if not moving then return end
+        a:StopMovingOrSizing(); a:SetUserPlaced(false); moving = false
+        GHN.db.auctionX, GHN.db.auctionY = a:GetLeft() * a:GetScale(), a:GetTop() * a:GetScale()
+        place()
+      end
+      d:SetScript("OnDragStop", drop); d:SetScript("OnHide", drop)
+      d:SetScript("OnMouseUp", function(_, b)
+        if b == "RightButton" then
+          GHN.db.auctionX, GHN.db.auctionY = nil, nil
+          if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end
+        end
+      end)
+      d:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("Drag to move the window"); GameTooltip:AddLine("Right-click to put it back", 1, 1, 1); GameTooltip:Show() end)
+      d:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    handle(0, 12, nil, 40, -44) -- along the top
+    handle(0, -28, 164, 34)     -- and the name
+    place()
+    local function size(v) a:SetScale(v); GHN.db.auctionScale = v; place() end
     grip:SetScript("OnMouseDown", function(self, b)
       if b ~= "LeftButton" then return end
       self:SetScript("OnUpdate", function()
