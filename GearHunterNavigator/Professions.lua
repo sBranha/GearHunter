@@ -835,7 +835,7 @@ do
       if r.unknown then plan.unknown = plan.unknown + 1 return end
       -- The first time you make something is worth an extra point.
       local known = me and me.knows and me.knows[id]
-      r.known = known ~= nil
+      r.known = known == 0 or known == 1
       r.first = not (known == 0)
       pool[#pool + 1] = r
     end
@@ -961,9 +961,10 @@ do
     win.toMake = button(win, "What to make", 126, function() win.shop = false; win.scroll:SetVerticalScroll(0); GHN:RefreshLevel() end); win.toMake:SetPoint("LEFT", win.from1, "RIGHT", 18, 0)
     win.toBuy = button(win, "What to buy", 126, function() win.shop = true; win.scroll:SetVerticalScroll(0); GHN:RefreshLevel() end); win.toBuy:SetPoint("LEFT", win.toMake, "RIGHT", 6, 0)
     win.head = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); win.head:SetPoint("TOPLEFT", 14, -118); win.head:SetWidth(540); win.head:SetJustifyH("LEFT"); win.head:SetSpacing(3)
-    win.scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate"); win.scroll:SetPoint("TOPLEFT", 14, -176); win.scroll:SetPoint("BOTTOMRIGHT", -34, 58)
+    win.scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate"); win.scroll:SetPoint("TOPLEFT", 14, -176); win.scroll:SetPoint("RIGHT", -34, 0)
     win.body = CreateFrame("Frame", nil, win.scroll); win.body:SetSize(516, 10); win.scroll:SetScrollChild(win.body)
     win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontDisable"); win.foot:SetPoint("BOTTOMLEFT", 14, 10); win.foot:SetWidth(540); win.foot:SetJustifyH("LEFT"); win.foot:SetSpacing(2)
+    win.scroll:SetPoint("BOTTOM", win.foot, "TOP", 0, 8)
     win:Hide()
   end
 
@@ -1029,7 +1030,7 @@ do
         else
         r.item, r.needs = st.r.item, st.r.needs
         r.lead:SetText(st.from .. " - " .. st.to)
-        r.icon:SetTexture(st.r.icon or 134400)
+        r.icon:SetTexture((st.r.item and call(C_Item and C_Item.GetItemIconByID, st.r.item)) or st.r.icon or 134400)
         r.text:SetText("Make " .. st.n .. " " .. WHITE .. st.r.name .. "|r" .. (not st.r.known and st.r.learn > 1 and GREY .. "  learn at " .. st.r.learn .. "|r" or ""))
         r.right:SetText(money(st.r.cost * st.n))
         if st.r.guess then guess = true end
@@ -1040,11 +1041,12 @@ do
       for item, count in pairs(plan.buy) do toSpend = toSpend + math.max(0, count - owned(item)) * (price(item) or 0) end
     end
     win.body:SetHeight(math.max(10, n * 25))
-    local head = GOLD .. name .. "|r: " .. from .. " to " .. plan.to .. ". Materials are about " .. money(plan.cost)
-    if toSpend < plan.cost * 0.98 then head = head .. ", or " .. money(toSpend) .. " after what you already have" end
+    local head = GOLD .. name .. "|r: " .. from .. " to " .. plan.to .. " for about " .. money(plan.cost)
+    if toSpend < plan.cost * 0.98 then head = head .. ", or " .. money(toSpend) .. " with what you have" end
     head = head .. "."
     if plan.back >= 10000 then head = head .. "\nYou could get about " .. money(plan.back) .. " of that back by selling what you make." end
     if n == 0 and plan.dear then head = GOLD .. name .. "|r: you're at " .. from .. ". Nothing your trainer teaches is a cheap point from here."
+    elseif n == 0 and not win.fromOne and not (mine(l[1]) and mine(l[1]).knows) then head = GOLD .. name .. "|r: you're at " .. from .. ". Open your " .. name .. " window once, so I can see your recipes."
     elseif n == 0 and plan.unknown == 0 then head = GOLD .. name .. "|r: you're at " .. from .. ". The recipes I know of don't give points any more."
     elseif n == 0 then head = GOLD .. name .. "|r: I need prices first.\nOpen the auction house and press Scan all prices, then come back." end
     win.head:SetText(head)
@@ -1052,7 +1054,7 @@ do
     if plan.dear then foot[#foot + 1] = ORANGE .. "After " .. plan.to .. " it costs over 300 gold a point.|r Crafting orders and recipes from vendors, drops and your specialization are the better way."
     elseif plan.to < TOP and n > 0 then foot[#foot + 1] = ORANGE .. "Trainer recipes run out at " .. plan.to .. ".|r From there, crafting orders and recipes from vendors, drops and your specialization." end
     if guess then foot[#foot + 1] = "Open your " .. name .. " window once and this gets more exact. The first of each item gives an extra point." 
-    elseif n > 0 then foot[#foot + 1] = "The first of each item gives an extra point, so it hops around. See your trainer every 5 to 10 points." end
+    elseif n > 3 then foot[#foot + 1] = "The first of each item gives an extra point, so it hops around. See your trainer every 5 to 10 points." end
     if plan.unknown > 0 and n > 0 then foot[#foot + 1] = plan.unknown .. (plan.unknown == 1 and " recipe" or " recipes") .. " left out: no price for something in them yet." end
     win.foot:SetText(table.concat(foot, "\n"))
     if unnamed and not win.again then
