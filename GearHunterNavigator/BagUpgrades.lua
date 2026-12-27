@@ -3323,6 +3323,9 @@ do
       m.own = .75 -- like the guild bank's character: the space it fills changes, its scale doesn't
       m:SetIgnoreParentScale(true); m:SetScale(m.own)
       m.px, m.py, m.pz = 0, 0, 0
+      -- At the very back: the window covers whatever overlaps it.
+      if a:GetFrameLevel() < 12 then a:SetFrameLevel(12) end
+      m:SetFrameLevel(a:GetFrameLevel() - 10)
       local note = ARRANGING and m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
       if note then note:SetPoint("BOTTOM", m, "TOP", 0, 2) end
       function m:Fit()
@@ -3346,7 +3349,7 @@ do
       end
       local letters, now, nextOne, spin = {}, 0, 1, 0
       for n = 1, 6 do
-        local f = CreateFrame("Frame", nil, m); f:SetFrameLevel(m:GetFrameLevel() + 5); f:SetSize(40, 40); f:Hide()
+        local f = CreateFrame("Frame", nil, m); f:SetFrameLevel(m:GetFrameLevel() + 3); f:SetSize(40, 40); f:Hide()
         local t = f:CreateTexture(nil, "OVERLAY"); t:SetAllPoints(); t:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\WarriorHall.tga")
         letters[n] = {f = f, t = t}
       end
