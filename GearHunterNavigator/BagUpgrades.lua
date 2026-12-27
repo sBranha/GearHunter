@@ -2419,7 +2419,7 @@ do
   -- the header: the map itself, its pins and your quests are untouched.
   local m = WorldMapFrame
   if m and m.BorderFrame and hooksecurefunc then
-    local MW, front, back, wall
+    local MW, front, back
     local function on() return GHN.db and GHN:AlertOption("mapLook") end
     local function can() -- the game locks some windows in a fight
       return not m.isMaximized and not (InCombatLockdown and InCombatLockdown() and m:IsProtected())
@@ -2431,11 +2431,7 @@ do
       if B.Tutorial then hide(B.Tutorial); B.Tutorial:EnableMouse(false) end
       local title = B.TitleContainer and B.TitleContainer.TitleText
       if title then title:SetTextColor(1, .79, .36) end
-      -- With the big map, the scene fills the black on both sides.
-      wall:SetShown(m.isMaximized == true)
-      hide(m.BlackoutFrame and m.BlackoutFrame.Blackout) -- it's drawn over ours; it still blocks clicks
-      local level = m.BlackoutFrame and m.BlackoutFrame:GetFrameLevel() or 1
-      wall:SetFrameLevel(level + 1); back:SetFrameLevel(level + 4); back:Show()
+      back:SetShown(not m.isMaximized) -- the big map has its own, below
     end
     local busy
     local function nav() -- where the round picture was
@@ -2453,21 +2449,27 @@ do
         front:SetFrameStrata("HIGH"); front:SetFrameLevel(m.BorderFrame:GetFrameLevel() + 1)
         back:SetFrameStrata("LOW"); back:SetFrameLevel(5)
         front:EnableMouse(false); back:EnableMouse(false)
-        wall = CreateFrame("Frame", nil, UIParent)
-        wall:SetAllPoints(UIParent); wall:SetFrameStrata("LOW"); wall:EnableMouse(false); wall:Hide()
-        local w0 = wall:CreateTexture(nil, "BACKGROUND", nil, -8); w0:SetAllPoints(); w0:SetColorTexture(0, 0, 0, 1)
-        local w1, w2 = wall:CreateTexture(nil, "BACKGROUND", nil, -7), wall:CreateTexture(nil, "BACKGROUND", nil, -6)
-        for _, t in ipairs({w1, w2}) do t:SetAllPoints(); t:SetVertexColor(.6, .6, .66) end
-        wall:SetScript("OnUpdate", function()
-          if not MW then return end
-          local f1, f2 = MW.scene:GetTexture(), MW.scene2:GetTexture()
-          if f1 ~= w1.file then w1.file = f1; w1:SetTexture(f1) end
-          if f2 ~= w2.file then w2.file = f2; w2:SetTexture(f2) end
-          w2:SetAlpha(MW.scene2:GetAlpha())
-        end)
         fill(m, NAVY, TRIM, 2)
         MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, fixed = true, inline = true, top = 34, right = -176, can = can,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, m) end end})
+        -- With the big map, the scene and the glow fill the black on both
+        -- sides. They sit on the game's own backdrop, so they cover the rest
+        -- of the screen the way the black did.
+        local wall = m.BlackoutFrame
+        if wall then
+          local w1, w2 = wall:CreateTexture(nil, "BACKGROUND", nil, 1), wall:CreateTexture(nil, "BACKGROUND", nil, 2)
+          for _, t in ipairs({w1, w2}) do t:SetAllPoints(); t:SetVertexColor(.6, .6, .66) end
+          local rim = CreateFrame("Frame", nil, wall)
+          rim:SetAllPoints(m); rim:SetFrameLevel(wall:GetFrameLevel() + 3); rim:EnableMouse(false)
+          MW.glow(rim, 80, 1)
+          local was1, was2
+          rim:SetScript("OnUpdate", function()
+            local f1, f2 = MW.scene:GetTexture(), MW.scene2:GetTexture()
+            if f1 ~= was1 then was1 = f1; w1:SetTexture(f1) end
+            if f2 ~= was2 then was2 = f2; w2:SetTexture(f2) end
+            w2:SetAlpha(MW.scene2:GetAlpha())
+          end)
+        end
         if m.NavBar then hooksecurefunc(m.NavBar, "SetPoint", nav) end
         -- Let the scene show through behind the quest list.
         local q = QuestMapFrame and QuestMapFrame.QuestsFrame
@@ -2479,7 +2481,7 @@ do
     end
     local function go() GHN:Safe("World map look", dressMap) end
     m:HookScript("OnShow", go)
-    m:HookScript("OnHide", function() if front then front:Hide(); back:Hide(); wall:Hide() end end)
+    m:HookScript("OnHide", function() if front then front:Hide(); back:Hide() end end)
     for _, k in ipairs({"SynchronizeDisplayState", "Minimize", "Maximize"}) do if type(m[k]) == "function" then hooksecurefunc(m, k, go) end end
   end
 end
