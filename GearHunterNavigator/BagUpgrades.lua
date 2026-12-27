@@ -1645,16 +1645,31 @@ do
     m = CreateFrame("Frame", nil, b)
     m:SetAllPoints(b); m:SetFrameLevel(b:GetFrameLevel() + 5)
     local glow = m:CreateTexture(nil, "OVERLAY")
-    glow:SetPoint("TOPLEFT", -3, 3); glow:SetPoint("BOTTOMRIGHT", 3, -3)
+    -- A big halo that spills past the slot, a thick solid frame, and a wash
+    -- of color over the picture: in a full bag anything less gets lost.
+    local w = b:GetWidth() or 37
+    if w < 10 then w = 37 end
+    glow:SetPoint("CENTER"); glow:SetSize(w * 2.1, w * 2.1)
     glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    glow:SetBlendMode("ADD"); glow:SetTexCoord(0.2, 0.8, 0.2, 0.8)
-    m.glow = glow
+    glow:SetBlendMode("ADD")
+    m.paint = {glow}
+    local function strip(a, b2, x, y)
+      local e = m:CreateTexture(nil, "OVERLAY", nil, 2)
+      e:SetTexture("Interface\\Buttons\\WHITE8X8")
+      e:SetPoint(a); e:SetPoint(b2)
+      if x then e:SetWidth(x) else e:SetHeight(y) end
+      m.paint[#m.paint + 1] = e
+    end
+    strip("TOPLEFT", "TOPRIGHT", nil, 3); strip("BOTTOMLEFT", "BOTTOMRIGHT", nil, 3)
+    strip("TOPLEFT", "BOTTOMLEFT", 3); strip("TOPRIGHT", "BOTTOMRIGHT", 3)
+    m.wash = m:CreateTexture(nil, "ARTWORK")
+    m.wash:SetAllPoints(m); m.wash:SetTexture("Interface\\Buttons\\WHITE8X8"); m.wash:SetBlendMode("ADD")
     local t = m:CreateTexture(nil, "OVERLAY", nil, 3)
-    t:SetSize(18, 18); t:SetPoint("BOTTOMLEFT", 0, 0)
+    t:SetSize(20, 20); t:SetPoint("TOPLEFT", -2, 2)
     t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     m.icon = t
     local ag = m:CreateAnimationGroup(); ag:SetLooping("BOUNCE")
-    local a = ag:CreateAnimation("Alpha"); a:SetFromAlpha(1); a:SetToAlpha(0.45); a:SetDuration(0.7)
+    local a = ag:CreateAnimation("Alpha"); a:SetFromAlpha(1); a:SetToAlpha(0.3); a:SetDuration(0.55)
     m.anim = ag
     m:Hide()
     marks2[b] = m
@@ -1664,7 +1679,10 @@ do
     if m.what == what then return end
     m.what = what
     m.icon:SetTexture(what == "open" and "Interface\\Icons\\INV_Misc_Bag_10" or "Interface\\Icons\\INV_Misc_Book_09")
-    if what == "open" then m.glow:SetVertexColor(1, 0.8, 0.2, 1) else m.glow:SetVertexColor(0.35, 0.75, 1, 1) end
+    local cr, cg, cb = 1, 0.8, 0.1
+    if what ~= "open" then cr, cg, cb = 0.2, 0.75, 1 end
+    for _, p in ipairs(m.paint) do p:SetVertexColor(cr, cg, cb, 1) end
+    m.wash:SetVertexColor(cr, cg, cb, 0.3)
   end
   local waiting = {} -- itemID -> what to do with it, for the tooltip
   local last = {} -- reading 170 tooltips every second would be rude; bags changing refreshes it
