@@ -1972,6 +1972,12 @@ do
         last = tab
       end
     end
+    -- Out from under the name.
+    local inner = a.AuctionsFrame and a.AuctionsFrame.AuctionsTab
+    if inner then inner:ClearAllPoints(); inner:SetPoint("TOPLEFT", a, "TOPLEFT", 186, -46) end
+    for _, f in ipairs({a.ItemSellFrame or false, a.CommoditiesSellFrame or false}) do
+      if f then for _, k in ipairs({"CreateAuctionTabLeft", "CreateAuctionTabMiddle", "CreateAuctionTabRight", "CreateAuctionLabel"}) do hide(f[k]) end end
+    end
     local prev
     for _, b in ipairs({GHN.auctionScanButton or false, GHN.auctionLevelButton or false}) do
       if b then

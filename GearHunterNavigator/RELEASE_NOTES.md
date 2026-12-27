@@ -3,7 +3,7 @@
 - Level a profession: the cheapest way from your skill, or from level 1, to 100. It shows what to make, how many, and a shopping list with what you already have taken off, all from your saved auction prices. Type /ghlevel, or use the button on the auction house or Professions window.
 - Click something on the shopping list with the auction house open to search for it.
 - It covers Alchemy, Blacksmithing, Cooking, Enchanting, Engineering, Inscription, Jewelcrafting, Leatherworking and Tailoring for Midnight. Scan all prices first, and open your profession window once to make it more exact.
-- The auction house window has the Gear Hunter look: navy panels, gold trim and blue buttons. Turn it off in /ghsettings.
+- The auction house window has the full Gear Hunter look: your own spec's scene behind it, the ornate frame glowing in your class color, and every page button in one row underneath. Turn it off in /ghsettings.
 
 # Gear Hunter Navigator v0.8.2
 
