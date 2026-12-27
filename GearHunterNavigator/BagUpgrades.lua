@@ -1289,6 +1289,16 @@ do
     job = nil
     label()
     if not j then return end
+    -- The lookup used the list on screen, so put your favorites back in it.
+    if ok and atAuction() then
+      C_Timer.After(0.6, function()
+        local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
+        local typed = bar and bar.SearchBox and plain(call(bar.SearchBox.GetText, bar.SearchBox))
+        if not job and atAuction() and bar and bar:IsShown() and (typed or "") == "" and plain(call(A.HasFavorites)) and bar.FavoritesSearchButton then
+          pcall(bar.FavoritesSearchButton.Click, bar.FavoritesSearchButton)
+        end
+      end)
+    end
     if busy and j.full then
       say("The auction house isn't answering right now, so I stopped. " .. (j.seen > 0 and "Saved the " .. j.seen .. " prices found so far. " or "") .. "Give it a minute before you try again.")
     end
