@@ -2177,7 +2177,7 @@ do
     local CLASS = {[2] = "gear", [4] = "gear", [0] = "use", [7] = "craft", [3] = "craft", [8] = "craft", [9] = "craft", [5] = "craft", [19] = "craft", [12] = "quest"}
     local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
     local W, dirty, wait = nil, false, 0
-    local boxes = {}
+    local boxes, slots = {}, {}
     local function on() return GHN.db and GHN:AlertOption("bagLook") end
 
     -- The reagent bag is a window of its own: when it's open, its items join
@@ -2189,12 +2189,27 @@ do
       end
     end
     local ART_KEYS = {"NineSlice", "Bg", "TitleContainer", "PortraitContainer", "PortraitButton", "CloseButton", "FilterIcon"}
-    local tucked
-    local function tuck(r, away)
+    -- Its item buttons move into the big bag (left in their own window they
+    -- didn't draw) and go home again when it closes.
+    local tucked, tuck
+    local moved, watched = {}, {}
+    function tuck(r, away)
       for _, k in ipairs(ART_KEYS) do if r[k] and r[k].SetAlpha then r[k]:SetAlpha(away and 0 or 1) end end
       for _, k in ipairs({"PortraitButton", "CloseButton"}) do if r[k] then r[k]:EnableMouse(not away) end end
       r:EnableMouse(not away)
-      r:SetFrameStrata(away and "HIGH" or "MEDIUM")
+      if away then
+        for _, b in r:EnumerateValidItems() do
+          if b:GetParent() ~= bagFrame then b:SetParent(bagFrame) end
+          moved[b] = r
+        end
+        if not watched[r] then
+          watched[r] = true
+          r:HookScript("OnHide", function() if tucked == r then tuck(r, false) end end)
+        end
+      else
+        for b, home in pairs(moved) do b:SetScale(1); b:SetParent(home) end
+        wipe(moved)
+      end
       tucked = away and r or nil
     end
 
@@ -2260,7 +2275,7 @@ do
       if tucked and tucked ~= r then tuck(tucked, false) end
       if r then tuck(r, true); take(r) end
 
-      local x, y, tall, n = 0, 0, 0, 0
+      local x, y, tall, n, art = 0, 0, 0, 0, 0
       for _, s in ipairs(SECTIONS) do
         local l = lists[s[1]]
         if #l > 0 then
@@ -2270,32 +2285,47 @@ do
             return p.at < q.at
           end)
           -- Small sections share a row.
-          -- One row of free slots is plenty; the title says how many you have.
-          local shown = s[1] == "free" and math.min(#l, COLS) or #l
-          if s[1] == "free" then table.sort(l, function(p, q) return p.at < q.at end) end
-          local wide = math.min(COLS, math.max(shown, 4))
+          -- Every free slot shows, a size smaller so the bag stays handy.
+          local free = s[1] == "free"
+          if free then table.sort(l, function(p, q) return p.at < q.at end) end
+          local size = free and 28 or CELL
+          local cols = free and math.floor(COLS * CELL / size) or COLS
+          local wide, only = free and COLS or math.min(COLS, math.max(#l, 4)), 0
+          if free then for _, it in ipairs(l) do if it.at >= 5000 then only = only + 1 end end end
           if x > 0 and x + wide > COLS then x, y, tall = 0, y + tall, 0 end
-          local rows = math.ceil(shown / wide)
+          if not free then cols = wide end
+          local rows = math.ceil(#l / cols)
           local left, top = PAD + x * CELL, TOP + y
           n = n + 1
           local b = box(n)
-          b.bg:ClearAllPoints(); b.bg:SetPoint("TOPLEFT", left - 5, -top + 3); b.bg:SetSize(wide * CELL + 5, HEAD + rows * CELL + 1)
+          b.bg:ClearAllPoints(); b.bg:SetPoint("TOPLEFT", left - 5, -top + 3); b.bg:SetSize(wide * CELL + 5, HEAD + rows * size + 1)
           b.text:ClearAllPoints(); b.text:SetPoint("TOPLEFT", left, -top - 1); b.text:SetWidth(wide * CELL - 6)
-          b.text:SetText(s[2] .. "  |cff8fb4d8" .. #l .. "|r")
+          b.text:SetText(s[2] .. "  |cff8fb4d8" .. #l .. (only > 0 and only < #l and ("  (" .. only .. " for crafting only)") or "") .. "|r")
           b.line:ClearAllPoints(); b.line:SetPoint("TOPLEFT", left - 3, -top - 15); b.line:SetWidth(wide * CELL)
           b.bg:Show(); b.text:Show(); b.line:Show()
           for i, it in ipairs(l) do
-            local at = math.min(i, shown) - 1
-            it.b:ClearAllPoints()
-            it.b:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", left + at % wide * CELL, -(top + HEAD + math.floor(at / wide) * CELL))
-            it.b:SetAlpha(i <= shown and 1 or 0); it.b:EnableMouse(i <= shown)
+            local k, at = size / CELL, i - 1
+            local px, py = left + at % cols * size, -(top + HEAD + math.floor(at / cols) * size)
+            it.b:SetScale(k)
+            it.b:ClearAllPoints(); it.b:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", px / k, py / k)
+            if free and it.at >= 5000 then
+              art = art + 1
+              local t = slots[art]
+              if not t then
+                t = bagFrame:CreateTexture(nil, "BORDER")
+                if t.SetAtlas then t:SetAtlas("bags-item-slot64") end
+                slots[art] = t
+              end
+              t:ClearAllPoints(); t:SetPoint("TOPLEFT", px, py); t:SetSize(37 * k, 37 * k); t:Show()
+            end
           end
-          tall = math.max(tall, HEAD + rows * CELL + 9)
+          tall = math.max(tall, HEAD + rows * size + 9)
           x = x + wide + .3
           if x + 4 > COLS then x, y, tall = 0, y + tall, 0 end
         end
       end
       for i = n + 1, #boxes do boxes[i].bg:Hide(); boxes[i].text:Hide(); boxes[i].line:Hide() end
+      for i = art + 1, #slots do slots[i]:Hide() end
       local extra = call(bagFrame.CalculateExtraHeight, bagFrame) or 30
       local H = TOP + y + tall + extra + 10
       bagFrame:SetSize(PAD * 2 + COLS * CELL - 5, H)
@@ -2338,7 +2368,8 @@ do
         wait = 0
         local r = reagentFrame()
         if r ~= tucked or GHN.bagsChanged then dirty = true; GHN.bagsChanged = nil end
-        if dirty and not a:IsMouseOver() and not (GetCursorInfo and GetCursorInfo()) then GHN:Safe("One big bag", layout) end
+        -- The top bar is fine, so the sort button tidies up right away.
+        if dirty and (r ~= tucked or not a:IsMouseOver(-TOP, 0, 0, 0)) and not (GetCursorInfo and GetCursorInfo()) then GHN:Safe("One big bag", layout) end
       end)
     end
 
