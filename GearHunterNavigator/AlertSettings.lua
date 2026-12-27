@@ -13,6 +13,10 @@ local OPTIONS = {
   {key = "alertSound", label = "Play a sound", tip = "The warning sound when a rare or treasure is spotted.", default = true},
   {key = "alertBanner", label = "Big text in the middle of the screen", tip = "The raid-warning style message.", default = true},
   {key = "alertChat", label = "Messages in chat", tip = "Alert and map pin messages in the chat window.", default = true},
+  {head = "Auction house"},
+  {key = "auctionPrice", label = "Show auction prices on item tooltips", tip = "What it was going for the last time you were at an auction house.", default = true},
+  {key = "auctionMark", label = "Mark what's worth auctioning in my bags", tip = "A small mark on things worth 50 gold or more, and at least twice what a vendor pays. /ghauction lists them.", default = true},
+  {key = "auctionCheck", label = "Check my things' prices at the auction house", tip = "Looks up what you're carrying each time you open an auction house.", default = true},
   {head = "Your characters", column = 2},
   {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},
   {key = "altGear", label = "Tell me when another character has better gear for me", tip = "Only counts gear you could send over, not soulbound gear. /ghalts lists it.", default = true},
@@ -49,7 +53,7 @@ local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
 sub:SetText("Turn alerts, sounds and map pins on or off. Changes apply right away.")
 
-local boxes, x, y = {}, 0, -64
+local boxes, x, y, lowest = {}, 0, -64, 0
 for _, o in ipairs(OPTIONS) do
   if o.column then x, y = 310, -64 end
   if o.head then
@@ -71,6 +75,7 @@ for _, o in ipairs(OPTIONS) do
       if GHN.db then GHN.db[o.key] = v end
       if o.set then o.set(v) end
       if GHN.RefreshMapDiscoveryPins then pcall(GHN.RefreshMapDiscoveryPins, GHN) end
+      if GHN.RefreshAuctionMarks then pcall(GHN.RefreshAuctionMarks, GHN) end
       if GHN.RefreshJunkCoins then pcall(GHN.RefreshJunkCoins, GHN) end
     end)
     cb:SetScript("OnEnter", function(self)
@@ -84,12 +89,13 @@ for _, o in ipairs(OPTIONS) do
     boxes[#boxes + 1] = {cb = cb, o = o}
     y = y - 28
   end
+  lowest = math.min(lowest, y)
 end
 local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-note:SetPoint("TOPLEFT", 16, y - 14)
+note:SetPoint("TOPLEFT", 16, lowest - 14)
 note:SetWidth(560)
 note:SetJustifyH("LEFT")
-note:SetText("Chat commands still work too: /ghrare, /ghach, /ghdebris, /ghalts, /ghjunk.")
+note:SetText("Chat commands still work too: /ghrare, /ghach, /ghdebris, /ghalts, /ghjunk, /ghauction.")
 
 panel:SetScript("OnShow", function()
   for _, b in ipairs(boxes) do b.cb:SetChecked(GHN:AlertOption(b.o.key) and true or false) end

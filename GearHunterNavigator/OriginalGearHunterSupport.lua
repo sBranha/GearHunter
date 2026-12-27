@@ -8,6 +8,11 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.8.0",title="Auction house prices",items={
+        "Open an auction house and Navigator looks up what your things are going for. Tooltips show the price from then on.",
+        "Things worth taking there get a mark in your bags, and the junk marker won't sell them to a vendor.",
+        "Scan all prices, on top of the auction house window, saves a price for everything for sale."},
+        how="Type /ghauction, or open Gear and click Worth selling. Settings are in /ghsettings."},
     {version="0.7.6",title="Junk marker",items={
         "Gray items and white armor and weapons get a coin in your bags, and vendors get a Sell button for them. It skips upgrades, gear sets and looks you haven't collected.",
         "Turn on Sell it by itself in /ghsettings and it sells when you open a vendor.",

@@ -932,6 +932,7 @@ do
       local keep = GHN.db and GHN.db.junkKeep
       if type(keep) == "table" and keep[id] then return false, "you told me to keep it", info end
       if newLook(link) then return false, "you haven't collected its look yet", info end
+      if not plain(info.isBound) and GHN.BetterAtAuction and GHN:BetterAtAuction(link, plain(info.stackCount)) then return false, "it's worth more at the auction house", info end
       return true, nil, info
     end
     local _, _, _, loc, _, class, sub = call(getInstant, link)
@@ -949,6 +950,7 @@ do
     if newLook(link) then return false, "you haven't collected its look yet", info end
     local who = not plain(info.isBound) and GHN.AltsWhoWant and GHN:AltsWhoWant(link)
     if who and #who > 0 then return false, "it's an upgrade for " .. who[1].name, info end
+    if not plain(info.isBound) and GHN.BetterAtAuction and GHN:BetterAtAuction(link, 1) then return false, "it's worth more at the auction house", info end
     return true, nil, info
   end
 
@@ -1119,4 +1121,395 @@ do
     end
     say("To protect one, type /ghjunk keep, a space, then Shift-click the item.")
   end
+end
+
+-- ===================================================== auction prices ==
+-- Every time you open the auction house, Navigator looks up what your things
+-- are going for and remembers it, so tooltips, the bag marks and /ghauction
+-- can say what's worth taking there. A full scan prices everything for sale.
+do
+  local A = C_AuctionHouse
+  local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local WORTH = 50 * 10000 -- a stack worth less than this isn't worth the trip
+  local GOLD = "|cffffd040"
+  local function atAuction() return AuctionHouseFrame and AuctionHouseFrame:IsShown() end
+  local function today() return math.floor(time() / 86400) end
+  local function money(c)
+    c = math.floor(c or 0)
+    if c >= 10000 then
+      -- Whole gold is plenty once it's worth over a gold or ten.
+      c = c >= 100000 and math.floor(c / 10000 + 0.5) * 10000 or math.floor(c / 100) * 100
+    end
+    return GetMoneyString and GetMoneyString(c, true) or GetCoinTextureString and GetCoinTextureString(c) or (math.floor(c / 10000) .. "g")
+  end
+
+  -- Prices: db.prices[realm or "all"][itemID or "itemID:level"], price and day
+  -- packed into one number (silver * 100000 + day) so 40,000 of them stay small.
+  -- Trade goods share one market across the whole region, gear doesn't.
+  local function pack(price, day) return math.max(1, math.floor(price / 100)) * 100000 + day end
+  local function unpackPrice(e) if type(e) == "number" then return math.floor(e / 100000) * 100, e % 100000 end end
+  local function realmKey() return (GetNormalizedRealmName and GetNormalizedRealmName()) or GetRealmName() or "?" end
+  local function book(which)
+    local p = GHN.db and GHN.db.prices
+    if type(p) ~= "table" then if not GHN.db then return {} end p = {}; GHN.db.prices = p end
+    p[which] = type(p[which]) == "table" and p[which] or {}
+    return p[which]
+  end
+  local function remember(r, fresh)
+    local k, price = r.itemKey, plain(r.minPrice)
+    if type(k) ~= "table" or not price or price <= 0 or (k.battlePetSpeciesID or 0) > 0 then return end
+    local info = call(A.GetItemKeyInfo, k)
+    local b = book(info and info.isCommodity and "all" or realmKey())
+    local day = today()
+    if (k.itemLevel or 0) > 0 then b[k.itemID .. ":" .. k.itemLevel] = pack(price, day) end
+    -- The plain ID holds the cheapest of any level seen in this scan.
+    if not fresh[k.itemID] or price < fresh[k.itemID] then
+      fresh[k.itemID] = price
+      b[k.itemID] = pack(price, day)
+    end
+  end
+
+  -- What one of these goes for: price, days old, and true if it's only "from".
+  function GHN:AuctionPrice(link)
+    local id, _, _, _, _, class = call(getInstant, link)
+    id, class = plain(id), plain(class)
+    if not id then return nil end
+    local lvl = (class == 2 or class == 4) and type(link) == "string" and ilvl(link)
+    for _, which in ipairs({realmKey(), "all"}) do
+      local b = book(which)
+      local exact = lvl and b[id .. ":" .. lvl]
+      local e = exact or b[id]
+      local price, day = unpackPrice(e)
+      if price then return price, math.max(0, today() - day), lvl and not exact or false end
+    end
+  end
+  -- What you'd get after the auction house takes its 5%.
+  local function net(price) return math.floor(price * 0.95) end
+
+  local function vendorPrice(link)
+    local ok, v = pcall(function() return (select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link))) end)
+    return ok and plain(v) or 0
+  end
+
+  -- Can this bag slot go on the auction house, and is it worth it?
+  local allowed = {}
+  local function sellable(bag, slot, info)
+    if not info or plain(info.isBound) or not plain(info.hyperlink) then return false end
+    local id = plain(info.itemID)
+    -- The auction house itself has the last word, and only answers while open.
+    if A and A.IsSellItemValid and ItemLocation and atAuction() then
+      local ok = plain(call(A.IsSellItemValid, ItemLocation:CreateFromBagAndSlot(bag, slot), false))
+      if ok ~= nil then allowed[id] = ok end
+    end
+    if allowed[id] ~= nil then return allowed[id] end
+    return plain(select(6, call(getInstant, id))) ~= 12 -- quest items
+  end
+  -- Used by the junk marker: don't vendor something people pay real gold for.
+  function GHN:BetterAtAuction(link, count)
+    local price = self:AuctionPrice(link)
+    if not price then return false end
+    count = count or 1
+    return net(price) * count >= WORTH and net(price) > vendorPrice(link) * 2, net(price) * count
+  end
+
+  local function bagList()
+    local out = {}
+    for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
+      for slot = 1, call(C_Container.GetContainerNumSlots, bag) or 0 do
+        local info = call(C_Container.GetContainerItemInfo, bag, slot)
+        if info and sellable(bag, slot, info) then
+          out[#out + 1] = {bag = bag, slot = slot, link = info.hyperlink, id = info.itemID, count = plain(info.stackCount) or 1}
+        end
+      end
+    end
+    return out
+  end
+  -- Everything in your bags worth taking, best first. Stacks are added up.
+  function GHN:AuctionWorthy()
+    local sums, order = {}, {}
+    for _, i in ipairs(bagList()) do
+      local s = sums[i.link]
+      if not s then s = {link = i.link, count = 0, spots = {}}; sums[i.link] = s; order[#order + 1] = s end
+      s.count = s.count + i.count
+      s.spots[#s.spots + 1] = i.bag .. ":" .. i.slot
+    end
+    local out = {}
+    for _, s in ipairs(order) do
+      local good, total = self:BetterAtAuction(s.link, s.count)
+      if good then
+        s.each, s.days = self:AuctionPrice(s.link)
+        s.total = total
+        out[#out + 1] = s
+      end
+    end
+    table.sort(out, function(a, b) return a.total > b.total end)
+    return out
+  end
+
+  -- Looking prices up ------------------------------------------------------
+  local job, button
+  local mine = false -- true while Navigator itself is asking
+  local function label()
+    if not button then return end
+    if not job then button:SetText("Scan all prices"); button:Enable()
+    else button:SetText(job.full and ("Scanning... " .. job.seen) or "Checking..."); button:SetEnabled(job.full == true) end
+  end
+  local function finish(ok)
+    local j = job
+    job = nil
+    label()
+    if not j then return end
+    if ok then
+      local list = GHN:AuctionWorthy()
+      local total = 0
+      for _, s in ipairs(list) do total = total + s.total end
+      if j.full then say("Saved " .. j.seen .. " auction prices.") end
+      if #list > 0 then
+        say("Worth selling here: " .. #list .. (#list == 1 and " item" or " items") .. " in your bags, about " .. money(total) .. ". /ghauction lists them.")
+      elseif not j.full then
+        say("Checked the prices of your things. Nothing in your bags is worth listing right now.")
+      end
+    elseif j.seen > 0 then
+      say("Stopped the price check. Saved the " .. j.seen .. " prices found so far.")
+    end
+    if GHN.RefreshAuctionMarks then pcall(GHN.RefreshAuctionMarks, GHN) end
+    if GHN.RefreshAuctionList then pcall(GHN.RefreshAuctionList, GHN) end
+  end
+  -- The auction house only takes so many questions at once: wait for its turn.
+  local function ask(fn, tries)
+    local j = job
+    if not j or not atAuction() then finish(false) return end
+    if plain(call(A.IsThrottledMessageSystemReady)) == false then
+      if (tries or 0) > 60 then finish(false) return end
+      C_Timer.After(0.25, function() if job == j then ask(fn, (tries or 0) + 1) end end)
+      return
+    end
+    mine = true
+    local ok = pcall(fn)
+    mine = false
+    if not ok then finish(false) return end
+    j.asked = GetTime()
+    -- No answer at all: don't hang forever.
+    C_Timer.After(20, function() if job == j and GetTime() - j.asked >= 19 then finish(false) end end)
+  end
+  local SORTS = {{sortOrder = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Name or 1, reverseSort = false}}
+  local function nextBatch()
+    local j = job
+    if not j or j.full then return end
+    local keys = table.remove(j.batches, 1)
+    if not keys then finish(true) return end
+    ask(function() A.SearchForItemKeys(keys, SORTS) end)
+  end
+  local function takeIn(list)
+    local j = job
+    if not j or type(list) ~= "table" then return end
+    for _, r in ipairs(list) do
+      local ok = pcall(remember, r, j.fresh)
+      if ok then j.seen = j.seen + 1 end
+    end
+    label()
+    if plain(call(A.HasFullBrowseResults)) == false then
+      ask(function() A.RequestMoreBrowseResults() end)
+    elseif j.full then finish(true)
+    else nextBatch() end
+  end
+
+  -- What to look up: your bags, plus what your other characters are holding.
+  local function wantedKeys()
+    local keys, seen = {}, {}
+    local function add(id, lvl)
+      local tag = id .. ":" .. (lvl or 0)
+      if seen[tag] or #keys >= 900 then return end
+      seen[tag] = true
+      local k = call(A.MakeItemKey, id, lvl or 0)
+      if k then keys[#keys + 1] = k end
+    end
+    for _, i in ipairs(bagList()) do
+      local _, _, _, _, _, class = call(getInstant, i.link)
+      class = plain(class)
+      add(i.id, (class == 2 or class == 4) and ilvl(i.link) or 0)
+    end
+    local r = GHN.db and GHN.db.altItems
+    local function others(t)
+      for id in pairs(type(t) == "table" and t or {}) do
+        id = tonumber(id)
+        local _, _, _, _, _, class = call(getInstant, id or 0)
+        class = plain(class)
+        -- Trade goods and the like; gear needs a level we don't have here.
+        if id and class and class ~= 2 and class ~= 4 and class ~= 12 then add(id, 0) end
+      end
+    end
+    if type(r) == "table" then
+      others(r.warband and r.warband.items)
+      for _, c in pairs(type(r.chars) == "table" and r.chars or {}) do others(c.bags and c.bags.items); others(c.bank and c.bank.items) end
+    end
+    return keys
+  end
+  function GHN:CheckMyPrices()
+    if job or not A or not atAuction() then return end
+    local keys = wantedKeys()
+    if #keys == 0 then return end
+    job = {seen = 0, fresh = {}, batches = {}}
+    for i = 1, #keys, 100 do
+      local b = {}
+      for k = i, math.min(i + 99, #keys) do b[#b + 1] = keys[k] end
+      job.batches[#job.batches + 1] = b
+    end
+    label()
+    nextBatch()
+  end
+  function GHN:ScanAllPrices()
+    if job then finish(false) return end
+    if not A or not atAuction() then return end
+    job = {seen = 0, fresh = {}, full = true}
+    label()
+    ask(function() A.SendBrowseQuery({searchString = "", sorts = SORTS, filters = {}, itemClassFilters = {}}) end)
+  end
+  -- You searching for something always wins over a price check.
+  if A and hooksecurefunc then
+    for _, fn in ipairs({"SendBrowseQuery", "SearchForItemKeys", "SearchForFavorites"}) do
+      if A[fn] then hooksecurefunc(A, fn, function() if job and not mine then finish(false) end end) end
+    end
+  end
+
+  -- Marks in your bags -------------------------------------------------------
+  local marked = {}
+  local function markOn(b)
+    local m = marked[b]
+    if m then return m end
+    m = CreateFrame("Frame", nil, b)
+    m:SetAllPoints(b); m:SetFrameLevel(b:GetFrameLevel() + 5)
+    local t = m:CreateTexture(nil, "OVERLAY", nil, 3)
+    t:SetSize(16, 16); t:SetPoint("TOPRIGHT", 1, 1)
+    if not pcall(t.SetAtlas, t, "Auctioneer", false) then t:SetTexture("Interface\\Minimap\\Tracking\\Auctioneer") end
+    m:Hide()
+    marked[b] = m
+    return m
+  end
+  function GHN:RefreshAuctionMarks()
+    local want = {}
+    if opt("auctionMark") then
+      for _, s in ipairs(self:AuctionWorthy()) do for _, spot in ipairs(s.spots) do want[spot] = true end end
+    end
+    eachBagButton(function(b)
+      local bag, slot = b.GetBagID and b:GetBagID(), b.GetID and b:GetID()
+      if bag and slot and want[bag .. ":" .. slot] then markOn(b):Show()
+      elseif marked[b] then marked[b]:Hide() end
+    end)
+  end
+
+  -- The list -----------------------------------------------------------------
+  local win
+  function GHN:RefreshAuctionList()
+    if not (win and win:IsShown()) then return end
+    local lines, list, total = {}, self:AuctionWorthy(), 0
+    for _, s in ipairs(list) do total = total + s.total end
+    if not (self.db and self.db.prices and next(self.db.prices)) then
+      lines[1] = "No prices saved yet. Open an auction house once and Navigator looks up your things by itself."
+    elseif #list == 0 then
+      lines[1] = "Nothing in your bags is worth a trip to the auction house."
+    else
+      lines[1] = "In your bags: about " .. money(total) .. ", after the auction house's 5%."
+      lines[2] = " "
+      for _, s in ipairs(list) do
+        lines[#lines + 1] = s.link .. (s.count > 1 and "  x" .. s.count or "") .. "   " .. money(s.total) ..
+          "|cff8a8a8a" .. (s.count > 1 and "  (" .. money(s.each) .. " each)" or "") ..
+          ((s.days or 0) > 0 and "  " .. s.days .. (s.days == 1 and " day old" or " days old") or "") .. "|r"
+      end
+    end
+    win.text:SetText(table.concat(lines, "\n"))
+    win.body:SetHeight(win.text:GetStringHeight() + 10)
+  end
+  function GHN:ToggleAuctionList()
+    if not win then
+      win = CreateFrame("Frame", "GearHunterNavigatorAuction", UIParent, "BackdropTemplate")
+      win:SetSize(500, 420); win:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+      win:SetFrameStrata("FULLSCREEN_DIALOG")
+      win:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
+      win:SetBackdropColor(0.02, 0.05, 0.09, 0.97); win:SetBackdropBorderColor(1, 0.8, 0.25, 1)
+      win:EnableMouse(true); win:SetMovable(true); win:RegisterForDrag("LeftButton")
+      win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing)
+      tinsert(UISpecialFrames, "GearHunterNavigatorAuction")
+      local t = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+      t:SetPoint("TOPLEFT", 14, -12); t:SetText("Worth Selling at the Auction House")
+      CreateFrame("Button", nil, win, "UIPanelCloseButton"):SetPoint("TOPRIGHT", 2, 2)
+      win.scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
+      win.scroll:SetPoint("TOPLEFT", 14, -42); win.scroll:SetPoint("BOTTOMRIGHT", -34, 14)
+      win.body = CreateFrame("Frame", nil, win.scroll); win.body:SetSize(446, 10); win.scroll:SetScrollChild(win.body)
+      win.text = win.body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      win.text:SetPoint("TOPLEFT"); win.text:SetWidth(446); win.text:SetJustifyH("LEFT"); win.text:SetSpacing(4)
+      win:Hide()
+    end
+    if win:IsShown() then win:Hide() return end
+    win:Show()
+    self:RefreshAuctionList()
+  end
+  SLASH_GHAUCTION1 = "/ghauction"
+  SlashCmdList.GHAUCTION = function() GHN:ToggleAuctionList() end
+
+  -- Tooltip ------------------------------------------------------------------
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+      if (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) or not opt("auctionPrice") then return end
+      pcall(function()
+        local link = plain(data.hyperlink) or plain(data.id)
+        if not link then return end
+        -- Bind on pickup and quest things never reach the auction house.
+        local bind = select(14, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(link))
+        if bind == 1 or bind == 4 then return end
+        local price, days, from = GHN:AuctionPrice(link)
+        if not price then return end
+        tooltip:AddDoubleLine(from and "Auction house, from" or "Auction house", money(price) ..
+          (days > 0 and "|cff8a8a8a  " .. days .. (days == 1 and " day ago" or " days ago") .. "|r" or ""), .84, .73, .47, 1, 1, 1)
+      end)
+    end)
+  end
+
+  -- Events -------------------------------------------------------------------
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({"AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+    "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_FAILURE", "BAG_UPDATE_DELAYED"}) do pcall(ev.RegisterEvent, ev, e) end
+  local queued
+  ev:SetScript("OnEvent", function(_, e, added)
+    if e == "AUCTION_HOUSE_SHOW" then
+      if not button and AuctionHouseFrame then
+        button = CreateFrame("Button", nil, AuctionHouseFrame, "UIPanelButtonTemplate")
+        button:SetSize(150, 22)
+        button:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", -4, 1)
+        button:SetScript("OnClick", function() GHN:ScanAllPrices() end)
+        button:SetScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()
+          GameTooltip:AddLine("Gear Hunter prices", 1, .82, .2)
+          GameTooltip:AddLine("Your own things are checked by themselves each visit. This saves a price for everything for sale, so new loot shows one too. Takes a minute or two; click again to stop.", 1, 1, 1, true)
+          GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      end
+      label()
+      if opt("auctionCheck") then C_Timer.After(1.5, function() GHN:Safe("Auction prices", function() GHN:CheckMyPrices() end) end) end
+    elseif e == "AUCTION_HOUSE_CLOSED" then
+      if job then finish(false) end
+    elseif e == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+      if job then GHN:Safe("Auction prices", function() takeIn(call(A.GetBrowseResults)) end) end
+    elseif e == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+      if job then GHN:Safe("Auction prices", function() takeIn(added) end) end
+    elseif e == "AUCTION_HOUSE_BROWSE_FAILURE" then
+      if job then finish(false) end
+    elseif not queued then
+      queued = true
+      C_Timer.After(0.6, function()
+        queued = nil
+        GHN:Safe("Auction marks", function() GHN:RefreshAuctionMarks(); GHN:RefreshAuctionList() end)
+      end)
+    end
+  end)
+  local tick = 0
+  ev:SetScript("OnUpdate", function(_, el)
+    tick = tick + (el or 0)
+    if tick < 1.5 then return end
+    tick = 0
+    if (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) or (ContainerFrame1 and ContainerFrame1:IsShown()) then
+      pcall(GHN.RefreshAuctionMarks, GHN)
+    end
+  end)
 end
