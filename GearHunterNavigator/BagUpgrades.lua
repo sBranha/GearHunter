@@ -3008,7 +3008,7 @@ do
             -- slots behind his shoulder always work.
             -- The game shrinks a character twice over when its window shrinks, so
             -- his own scale never changes; only the space he fills does.
-            me.own = .971
+            me.own = .949
             me:SetIgnoreParentScale(true); me:SetScale(me.own)
             refit = stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q, k)
               me:SetHitRectInsets(43 * q.size * k, math.max(43 * q.size, 270 * q.size + q.x + 4) * k, 14 * q.size * k, 78 * q.size * k)
