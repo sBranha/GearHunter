@@ -2914,7 +2914,7 @@ do
         local guild = plain((call(GetGuildInfo, "player")))
         title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
         title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
-        -- Your guild's tabard, in the middle above its name.
+        -- Your guild's tabard in the middle, with its name in an arch over it.
         local first = GuildBankEmblemBackgroundUL
         if a.Emblem and first then
           local sign = CreateFrame("Frame", nil, a)
@@ -2922,8 +2922,31 @@ do
           fill(sign, NAVY, TRIM, 2); GW.glow(sign, 26, .7)
           a.Emblem:SetFrameLevel(sign:GetFrameLevel() + 3)
           first:ClearAllPoints(); first:SetPoint("TOPLEFT", sign, "TOPLEFT", 8, -6)
+          local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+          local rule = sign:CreateFontString(nil, "OVERLAY"); rule:SetFont(font, 24, "OUTLINE"); rule:Hide()
+          local name = guild or ""
+          rule:SetText(name)
+          local long = rule:GetStringWidth()
+          if long > 0 and rule.SetRotation then
+            title:SetText("")
+            local R = math.max(96, long / 1.9) -- longer names get a wider, flatter arch
+            local before, shown = "", 0
+            for letter in name:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+              before = before .. letter
+              rule:SetText(before)
+              local now = rule:GetStringWidth()
+              if letter ~= " " then
+                local turn = ((shown + now) / 2 - long / 2) / R
+                local t = sign:CreateFontString(nil, "OVERLAY"); t:SetFont(font, 24, "OUTLINE")
+                t:SetTextColor(1, .82, .34); t:SetShadowColor(0, 0, 0, 1); t:SetShadowOffset(1, -2)
+                t:SetText(letter); t:SetRotation(-turn)
+                t:SetPoint("CENTER", sign, "CENTER", R * math.sin(turn), 56 - R + R * math.cos(turn))
+              end
+              shown = now
+            end
+          end
         end
-        a:SetClampRectInsets(0, 0, 95, 0)
+        a:SetClampRectInsets(0, 0, 130, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
