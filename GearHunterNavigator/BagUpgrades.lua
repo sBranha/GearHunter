@@ -1761,7 +1761,7 @@ do
     wipe(waiting)
     if opt("openMark") then
       last = list or last
-      GHN.openList = last
+      if list then GHN.openList = last; GHN.bagsChanged = true end
       for _, o in ipairs(last) do want[o.bag .. ":" .. o.slot] = o.what; waiting[o.id] = o end
     end
     eachBagButton(function(b)
@@ -2270,9 +2270,12 @@ do
             return p.at < q.at
           end)
           -- Small sections share a row.
-          local wide = math.min(COLS, math.max(#l, 4))
+          -- One row of free slots is plenty; the title says how many you have.
+          local shown = s[1] == "free" and math.min(#l, COLS) or #l
+          if s[1] == "free" then table.sort(l, function(p, q) return p.at < q.at end) end
+          local wide = math.min(COLS, math.max(shown, 4))
           if x > 0 and x + wide > COLS then x, y, tall = 0, y + tall, 0 end
-          local rows = math.ceil(#l / wide)
+          local rows = math.ceil(shown / wide)
           local left, top = PAD + x * CELL, TOP + y
           n = n + 1
           local b = box(n)
@@ -2282,8 +2285,10 @@ do
           b.line:ClearAllPoints(); b.line:SetPoint("TOPLEFT", left - 3, -top - 15); b.line:SetWidth(wide * CELL)
           b.bg:Show(); b.text:Show(); b.line:Show()
           for i, it in ipairs(l) do
+            local at = math.min(i, shown) - 1
             it.b:ClearAllPoints()
-            it.b:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", left + (i - 1) % wide * CELL, -(top + HEAD + math.floor((i - 1) / wide) * CELL))
+            it.b:SetPoint("TOPLEFT", bagFrame, "TOPLEFT", left + at % wide * CELL, -(top + HEAD + math.floor(at / wide) * CELL))
+            it.b:SetAlpha(i <= shown and 1 or 0); it.b:EnableMouse(i <= shown)
           end
           tall = math.max(tall, HEAD + rows * CELL + 9)
           x = x + wide + .3
@@ -2332,7 +2337,7 @@ do
         if wait < .3 then return end
         wait = 0
         local r = reagentFrame()
-        if r ~= tucked then dirty = true end
+        if r ~= tucked or GHN.bagsChanged then dirty = true; GHN.bagsChanged = nil end
         if dirty and not a:IsMouseOver() and not (GetCursorInfo and GetCursorInfo()) then GHN:Safe("One big bag", layout) end
       end)
     end
