@@ -1,6 +1,8 @@
 # Gear Hunter Navigator v0.8.1
 
-- Open me: bags, chests and caches sitting in your bags get a little glowing bag on them until you open them. You get a line in chat when you pick one up, and a reminder after you log in. Locked boxes aren't marked, because they need a key or a lockpick first. Turn it off in /ghsettings.
+- Hey, open this: bags, chests and caches sitting in your bags glow until you open them. You get a line in chat when you pick one up, and a reminder after you log in. Locked boxes aren't marked, because they need a key or a lockpick first.
+- Hey, use this: the same for profession knowledge, pets, mounts and toys you don't have, recipes you can learn, reputation items, and pieces you have enough of to combine. It skips knowledge for a profession whose trees are full, and a treatise you've already used this week.
+- Turn it off in /ghsettings. Some of it reads the item's wording, so on non-English clients it only covers chests, pets, mounts, toys and recipes.
 
 # Gear Hunter Navigator v0.8.0
 

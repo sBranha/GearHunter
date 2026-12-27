@@ -1545,26 +1545,77 @@ do
 end
 
 -- ======================================================= open me ==
--- Bags, chests and caches you're carrying around and haven't opened: a little
--- glowing bag on the slot, and a line in chat when you get one.
+-- Things sitting in your bags that you should open or use: bags and chests,
+-- profession knowledge, pets, toys and recipes you don't have, and pieces you
+-- have enough of to combine. They glow, and you get a line in chat.
 do
-  local kinds = {} -- itemID -> true/false, from the game's own tooltip
-  local function tooltipSays(bag, slot, id)
-    local info = C_TooltipInfo and call(C_TooltipInfo.GetBagItem, bag, slot)
-    local lines = info and plain(info.lines)
-    if type(lines) ~= "table" or #lines == 0 then return nil end
-    local open, locked = false, false
+  -- A treatise works once a week: item -> the quest WoW marks done.
+  local TREATISE = {[245755] = 95127, [245763] = 95128, [245759] = 95129, [245809] = 95138, [245761] = 95130, [245757] = 95131,
+    [245760] = 95133, [245758] = 95134, [245762] = 95135, [245828] = 95136, [245756] = 95137}
+  local WORDS = {two = 2, three = 3, four = 4, five = 5, six = 6, seven = 7, eight = 8, nine = 9, ten = 10}
+  -- Points in a profession whose trees are already full aren't worth a nag.
+  local function treesFull(text)
+    local week = GHN.db and GHN.db.profWeekly
+    local mine = type(week) == "table" and week[(UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")]
+    for _, l in ipairs(mine and mine.lines or {}) do
+      if l.name and text:find(l.name, 1, true) then return l.room and l.used and l.used >= l.room, l.name end
+    end
+    return false
+  end
+
+  -- "open", or "use" and why, or nil. Read from the item's own tooltip.
+  local function verdict(bag, slot, info, id)
+    local data = C_TooltipInfo and call(C_TooltipInfo.GetBagItem, bag, slot)
+    local lines = data and plain(data.lines)
+    if type(lines) ~= "table" or #lines == 0 then return plain(info.hasLoot) and "open" or nil end
+    local use, all, toy = nil, {}, false
     for _, l in ipairs(lines) do
       local t = plain(l.leftText)
-      if type(t) == "string" then
-        if ITEM_OPENABLE and t:find(ITEM_OPENABLE, 1, true) then open = true end
-        if LOCKED and t == LOCKED then locked = true end
+      if type(t) == "string" and t ~= "" then
+        if t == LOCKED then return nil end -- needs a key or a lockpick first
+        if t == ITEM_SPELL_KNOWN then return nil end
+        if TOY and t == TOY then toy = true end
+        -- A requirement in red: this character can't use it.
+        local col = l.leftColor
+        if l.type == 43 or (ITEM_REQ_SKILL and t:find("^" .. (ITEM_REQ_SKILL:gsub("%%.*$", "")))) then
+          if col and (col.r or 0) > 0.9 and (col.g or 1) < 0.3 then return nil end
+        end
+        if not use and (l.type == 44 or l.type == 38 or (ITEM_SPELL_TRIGGER_ONUSE and t:sub(1, #ITEM_SPELL_TRIGGER_ONUSE) == ITEM_SPELL_TRIGGER_ONUSE)) then use = t end
+        all[#all + 1] = t
       end
     end
-    return open, locked
+    local text = table.concat(all, "\n")
+    if plain(info.hasLoot) or (ITEM_OPENABLE and text:find(ITEM_OPENABLE, 1, true)) then return "open" end
+    local _, _, _, _, _, class, sub = call((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
+    class, sub = plain(class), plain(sub)
+    if toy then
+      return plain(call(PlayerHasToy, id)) == false and "use" or nil, "a toy you don't have"
+    end
+    if class == 15 and (sub == 2 or sub == 5) then
+      if text:find("%(%d+/%d+%)") then return nil end -- "Collected (1/1)"
+      return use and "use" or nil, sub == 2 and "a pet you don't have" or "a mount you don't have"
+    end
+    if class == 9 then return use and "use" or nil, "a recipe you can learn" end
+    if not use then return nil end
+    -- From here on it's the wording, so these only work in English.
+    local low = use:lower()
+    if low:find("^use: open ") or low:find("^use: open%.") or low:find("^use: open the ") then return "open" end
+    if low:find("knowledge") then
+      if TREATISE[id] and C_QuestLog and plain(call(C_QuestLog.IsQuestFlaggedCompleted, TREATISE[id])) then return nil end
+      local full, name = treesFull(text)
+      if full then return nil end
+      return "use", (name and name .. " knowledge" or "profession knowledge")
+    end
+    local need = low:match("combine (%w+)")
+    need = need and (tonumber(need) or WORDS[need])
+    if need and not low:find(" and %d") then
+      local have = plain(call((C_Item and C_Item.GetItemCount) or GetItemCount, id)) or 0
+      return have >= need and "use" or nil, "enough to combine"
+    end
+    if class ~= 12 and (low:find("reputation") or low:find("renown")) then return "use", "reputation" end
   end
-  -- Everything in your bags waiting to be opened. Locked boxes don't count:
-  -- they need a key or a lockpick first.
+
+  -- Everything in your bags waiting for you, and what to do with it.
   function GHN:FindUnopened()
     local out = {}
     if not (C_Container and C_Container.GetContainerNumSlots) then return out end
@@ -1573,16 +1624,9 @@ do
         local info = call(C_Container.GetContainerItemInfo, bag, slot)
         local id = info and plain(info.itemID)
         if id then
-          local loot = plain(info.hasLoot) == true
-          if loot or kinds[id] == nil then
-            local open, locked = tooltipSays(bag, slot, id)
-            if open ~= nil and not loot then kinds[id] = open end
-            loot = (loot or open) and not locked
-          else
-            loot = kinds[id] and not select(2, tooltipSays(bag, slot, id))
-          end
-          if loot then
-            out[#out + 1] = {bag = bag, slot = slot, id = id, link = plain(info.hyperlink), count = plain(info.stackCount) or 1}
+          local ok, what, why = pcall(verdict, bag, slot, info, id)
+          if ok and what then
+            out[#out + 1] = {bag = bag, slot = slot, id = id, link = plain(info.hyperlink), count = plain(info.stackCount) or 1, what = what, why = why}
           end
         end
       end
@@ -1599,11 +1643,12 @@ do
     local glow = m:CreateTexture(nil, "OVERLAY")
     glow:SetPoint("TOPLEFT", -3, 3); glow:SetPoint("BOTTOMRIGHT", 3, -3)
     glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    glow:SetBlendMode("ADD"); glow:SetVertexColor(1, 0.8, 0.2, 1); glow:SetTexCoord(0.2, 0.8, 0.2, 0.8)
+    glow:SetBlendMode("ADD"); glow:SetTexCoord(0.2, 0.8, 0.2, 0.8)
+    m.glow = glow
     local t = m:CreateTexture(nil, "OVERLAY", nil, 3)
     t:SetSize(18, 18); t:SetPoint("BOTTOMLEFT", 0, 0)
-    t:SetTexture("Interface\\Icons\\INV_Misc_Bag_10")
     t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    m.icon = t
     local ag = m:CreateAnimationGroup(); ag:SetLooping("BOUNCE")
     local a = ag:CreateAnimation("Alpha"); a:SetFromAlpha(1); a:SetToAlpha(0.45); a:SetDuration(0.7)
     m.anim = ag
@@ -1611,17 +1656,26 @@ do
     marks2[b] = m
     return m
   end
-  local waiting = {} -- item IDs to open, for the tooltip
+  local function dress(m, what)
+    if m.what == what then return end
+    m.what = what
+    m.icon:SetTexture(what == "open" and "Interface\\Icons\\INV_Misc_Bag_10" or "Interface\\Icons\\INV_Misc_Book_09")
+    if what == "open" then m.glow:SetVertexColor(1, 0.8, 0.2, 1) else m.glow:SetVertexColor(0.35, 0.75, 1, 1) end
+  end
+  local waiting = {} -- itemID -> what to do with it, for the tooltip
+  local last = {} -- reading 170 tooltips every second would be rude; bags changing refreshes it
   function GHN:RefreshOpenMarks(list)
     local want = {}
     wipe(waiting)
     if opt("openMark") then
-      for _, o in ipairs(list or self:FindUnopened()) do want[o.bag .. ":" .. o.slot] = true; waiting[o.id] = true end
+      last = list or last
+      for _, o in ipairs(last) do want[o.bag .. ":" .. o.slot] = o.what; waiting[o.id] = o end
     end
     eachBagButton(function(b)
       local bag, slot = b.GetBagID and b:GetBagID(), b.GetID and b:GetID()
       if bag and slot and want[bag .. ":" .. slot] then
         local m = markOn(b)
+        dress(m, want[bag .. ":" .. slot])
         if not m:IsShown() then m:Show(); m.anim:Play() end
       elseif marks2[b] then marks2[b].anim:Stop(); marks2[b]:Hide() end
     end)
@@ -1632,21 +1686,27 @@ do
   local function check()
     local list = GHN:FindUnopened()
     local now, links, total = {}, {}, 0
+    local whats = {}
     for _, o in ipairs(list) do
       now[o.id] = (now[o.id] or 0) + o.count
       links[o.id] = o.link
-      total = total + o.count
+      whats[o.id] = o
+      total = total + 1
     end
     if opt("openMark") then
       if not had then
         if total > 0 then
           local names, n = {}, 0
           for _, l in pairs(links) do n = n + 1; if n <= 3 then names[n] = l end end
-          say("You have " .. total .. (total == 1 and " thing" or " things") .. " in your bags to open: " .. table.concat(names, ", ") .. (n > 3 and " and more." or "."))
+          say("You have " .. total .. (total == 1 and " thing" or " things") .. " in your bags to open or use: " .. table.concat(names, ", ") .. (n > 3 and " and more." or "."))
         end
       else
         for id, c in pairs(now) do
-          if c > (had[id] or 0) then say("Open this: " .. (links[id] or "something in your bags") .. (c > 1 and " (you have " .. c .. ")" or "")) end
+          if c > (had[id] or 0) then
+            local o = whats[id]
+            say((o.what == "open" and "Hey, open this: " or "Hey, use this: ") .. (links[id] or "something in your bags") ..
+              (o.why and " (" .. o.why .. ")" or "") .. (c > 1 and o.what == "open" and " (you have " .. c .. ")" or ""))
+          end
         end
       end
     end
@@ -1657,16 +1717,17 @@ do
   if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
       if tooltip ~= GameTooltip or not opt("openMark") then return end
-      if waiting[type(data) == "table" and plain(data.id) or 0] then tooltip:AddLine("Hey, open this!", 1, .85, .3) end
+      local o = waiting[type(data) == "table" and plain(data.id) or 0]
+      if o then tooltip:AddLine(o.what == "open" and "Hey, open this!" or "Hey, use this!" .. (o.why and " It's " .. o.why .. "." or ""), 1, .85, .3) end
     end)
   end
 
   local ev = CreateFrame("Frame")
-  for _, e in ipairs({"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED"}) do pcall(ev.RegisterEvent, ev, e) end
+  for _, e in ipairs({"PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "NEW_PET_ADDED", "NEW_MOUNT_ADDED", "NEW_TOY_ADDED", "NEW_RECIPE_LEARNED"}) do pcall(ev.RegisterEvent, ev, e) end
   local queued, ready
   ev:SetScript("OnEvent", function(_, e)
     -- Bags fill in piece by piece after login: wait, then say it once.
-    if e == "BAG_UPDATE_DELAYED" and not ready then return end
+    if e ~= "PLAYER_ENTERING_WORLD" and not ready then return end
     if queued then return end
     queued = true
     C_Timer.After(e == "PLAYER_ENTERING_WORLD" and 9 or 0.7, function()
