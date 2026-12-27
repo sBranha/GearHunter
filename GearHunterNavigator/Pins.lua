@@ -109,11 +109,36 @@ function GHN:PinQuestStart(questID,label)
   local ok,msg=self:PlaceMapPin(st[1],st[2]/100,st[3]/100,(label or st[4]).." (start)",true)
   return ok,msg
 end
+-- Prey quests that count a boss kill, but nothing stands at WoW's marker until
+-- you pick up a hunt. Send people to the hunt giver first: {map, x, y, who, how}.
+local HUNTS={
+  [96004]={2393,.566,.656,"Astalor Bloodsworn",
+    "Get a Nightmare hunt from him for Batani, Kadani, Janoa or Kursak, then hunt on the Coiled Isle until the boss shows up."},
+}
+local function activeHunt()
+  local id=C_QuestLog and type(C_QuestLog.GetActivePreyQuest)=="function" and call(C_QuestLog.GetActivePreyQuest)
+  return type(id)=="number" and id>0 and id or nil
+end
+function GHN:HuntStart(quest)
+  local h=quest and not quest.complete and not quest.notStarted and HUNTS[quest.id]
+  if h and not activeHunt() then return h end
+end
 function GHN:PinQuest(quest)
   if not quest or not quest.id then return false,"Select one of your active quests first." end
   if quest.notStarted then return self:PinQuestStart(quest.id,quest.name) end
   if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then pcall(C_SuperTrack.SetSuperTrackedQuestID,quest.id) end
-  local where=self:LocateQuest(quest.id)
+  local hunt=self:HuntStart(quest)
+  if hunt then
+    local ok,msg=self:PlaceMapPin(hunt[1],hunt[2],hunt[3],hunt[4],true)
+    if ok then
+      msg="Pinned "..hunt[4].." in "..mapName(hunt[1])..". "..hunt[5]
+      if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99Gear Hunter:|r "..msg) end
+    end
+    return ok,msg
+  end
+  -- With a hunt running, the hunt's own marker is the useful one.
+  local where=HUNTS[quest.id] and not quest.complete and activeHunt() and self:LocateQuest(activeHunt())
+  if not (where and where.x) then where=self:LocateQuest(quest.id) end
   if where and where.x then
     local label=quest.complete and (quest.name.." (turn in)") or quest.name
     local ok,msg=self:PlaceMapPin(where.mapID,where.x,where.y,label,true)

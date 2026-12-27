@@ -8,6 +8,9 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.7.5",title="Prey quest help",items={
+        "Prey: A Slithering Threat: WoW's marker is empty until you start a hunt. Navigator now pins Astalor, who gives you the hunt, and says what to do next."},
+        how="Open Quests, pick the quest and click I'M STUCK - SHOW ME WHERE."},
     {version="0.7.4",title="Mount Farm for all your characters",items={
         "Mount Farm lists the mounts you're missing from raid, dungeon and world bosses, and which of your characters can still try this week.",
         "It knows when a mount only drops on Heroic or Mythic, so a Normal kill doesn't count as your try."},

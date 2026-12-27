@@ -184,6 +184,8 @@ function GHN:QuestHelp(quest)
  if quest.complete then
    return "All tracked objectives are complete. Follow the quest's return marker and speak to its quest giver to turn it in."
  end
+ local hunt=GHN.HuntStart and GHN:HuntStart(quest)
+ if hunt then return "Nothing is at the marker yet: you need a hunt first. "..hunt[5].." I'M STUCK pins "..hunt[4].."." end
  for _,objective in ipairs(quest.objectives or {}) do
    if not objective.finished then
      local action="Work on this objective"

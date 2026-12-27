@@ -1,3 +1,7 @@
+# Gear Hunter Navigator v0.7.5
+
+- Prey: A Slithering Threat: WoW puts a marker where the boss will be, but nothing is there until you start a hunt. I'M STUCK - SHOW ME WHERE on the Quests page now pins Astalor in Silvermoon, who gives you the hunt, and tells you what to do next. Once a hunt is running, it pins the hunt.
+
 # Gear Hunter Navigator v0.7.4
 
 - Mount Farm (on the Mounts page, in the This Week window, or /ghmounts): the mounts you're missing from raid, dungeon and world bosses, and which of your characters can still try this week.
