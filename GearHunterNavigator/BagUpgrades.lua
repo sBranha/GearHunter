@@ -2553,9 +2553,9 @@ do
           local it = call(C_Container.GetContainerItemInfo, tab.id, slot)
           local link, id = it and plain(it.hyperlink), it and plain(it.itemID)
           if id then
-            local name, _, quality, _, _, _, _, _, _, _, _, _, _, _, exp, _, reagent = call(info, link or id)
-            exp = plain(exp)
-            if not plain(name) and C_Item and C_Item.RequestLoadItemDataByID and not (C_PetJournal and link and link:find("battlepet:")) then
+            local ok, name, _, quality, _, _, _, _, _, _, _, _, _, _, _, exp, _, reagent = pcall(info, link or id)
+            exp = ok and plain(exp) or nil
+            if not (ok and plain(name)) and C_Item and C_Item.RequestLoadItemDataByID and not (C_PetJournal and link and link:find("battlepet:")) then
               loading = true; call(C_Item.RequestLoadItemDataByID, id)
             end
             local key = type(exp) == "number" and exp or -1
