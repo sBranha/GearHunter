@@ -2944,7 +2944,7 @@ do
         local function stand(f, key, spot, corner, w, h, after)
           local q = spot
           if ARRANGING then
-            GHN.db[key] = GHN.db[key] or {x = spot.x, y = spot.y, size = spot.size}
+            GHN.db[key] = GHN.db[key] or {x = spot.x, y = spot.y, size = spot.size, turn = spot.turn}
             q = GHN.db[key]
           else GHN.db[key] = nil end
           local note = ARRANGING and f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -2985,7 +2985,7 @@ do
           local rim = shield:CreateTexture(nil, "ARTWORK"); rim:SetAllPoints(); rim:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); rim:SetTexCoord(0, .5, 0, 1)
           if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
           local ew, eh = emblem:GetSize()
-          stand(shield, "shieldSpot", {x = math.floor(a:GetWidth() / 2 - 48 + .5), y = 10, size = 1}, "TOPLEFT", 96, 96, function(q)
+          stand(shield, "shieldSpot", {x = 704, y = -45, size = .65, turn = -35}, "TOPLEFT", 96, 96, function(q)
             local t = math.rad(q.turn or 0)
             for _, x in ipairs({cloth, emblem, rim}) do x:SetRotation(t) end
             emblem:SetSize(ew * q.size, eh * q.size)
@@ -3048,14 +3048,47 @@ do
             me:SetScript("OnShow", me.Draw); me:Draw()
           end
           title:SetText("")
-          local name = a.Emblem:CreateFontString(nil, "OVERLAY")
-          local size, room = 30, a:GetWidth() / 2 - 105
-          repeat
-            name:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "OUTLINE"); name:SetText(guild or "")
-            size = size - 2
-          until size < 14 or name:GetStringWidth() <= room
-          name:SetTextColor(1, .82, .34); name:SetShadowColor(0, 0, 0, 1); name:SetShadowOffset(1, -2)
-          name:SetPoint("CENTER", a, "TOP", 85 + (a:GetWidth() / 2 - 85) / 2, 46)
+          -- The guild's name across the top in gold, light above and dark below:
+          -- the same words over and over, each showing only its own thin strip.
+          local FANCY, PLAIN = "Interface\\AddOns\\GearHunterNavigator\\Fonts\\CinzelDecorative-Bold.ttf", STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+          local words = guild or ""
+          -- That lettering has no Cyrillic, Korean or Chinese in it.
+          local odd = words:find("[\196-\255]") ~= nil
+          local function letter(t, size, line)
+            if odd or not t:SetFont(FANCY, size, line) then t:SetFont(PLAIN, size, line) end
+            t:SetText(words)
+          end
+          local top = CreateFrame("Frame", nil, a); top:SetFrameLevel(a:GetFrameLevel() + 430)
+          local under = top:CreateFontString(nil, "ARTWORK"); under:SetPoint("CENTER")
+          under:SetTextColor(.62, .34, .05); under:SetShadowColor(0, 0, 0, 1); under:SetShadowOffset(2, -2)
+          local base = 42
+          repeat letter(under, base, "THICKOUTLINE"); base = base - 1 until base < 16 or under:GetStringWidth() <= a:GetWidth() - 90
+          base = base + 1
+          local wide, high, STRIPS, strips = math.ceil(under:GetStringWidth()) + 12, base + 10, 14, {}
+          for n = 1, STRIPS do
+            local f = CreateFrame("Frame", nil, top); f:SetClipsChildren(true)
+            local t = f:CreateFontString(nil, "OVERLAY"); t:SetPoint("CENTER", top, "CENTER")
+            local k = (n - 1) / (STRIPS - 1) -- cream, then gold, then bronze
+            local c1, c2, u = {1, .95, .72}, {1, .76, .22}, k * 2
+            if k > .5 then c1, c2, u = c2, {.70, .39, .06}, k * 2 - 1 end
+            t:SetTextColor(c1[1] + (c2[1] - c1[1]) * u, c1[2] + (c2[2] - c1[2]) * u, c1[3] + (c2[3] - c1[3]) * u)
+            strips[n] = {f = f, t = t}
+          end
+          stand(top, "nameSpot", {x = math.floor((a:GetWidth() - wide) / 2 + .5), y = 12, size = 1}, "TOPLEFT", wide, high, function(q)
+            local size = math.max(8, math.floor(base * q.size + .5))
+            letter(under, size, "THICKOUTLINE")
+            -- The letters fill about the middle three quarters of their line.
+            local tall, all = size * .78 / STRIPS, high * q.size
+            for n, x in ipairs(strips) do
+              letter(x.t, size, "")
+              x.f:ClearAllPoints()
+              x.f:SetPoint("LEFT", top); x.f:SetPoint("RIGHT", top)
+              local y = (STRIPS / 2 - n + .5) * tall
+              local first, last = n == 1, n == STRIPS
+              x.f:SetPoint("TOP", top, "CENTER", 0, first and all or y + tall / 2)
+              x.f:SetPoint("BOTTOM", top, "CENTER", 0, last and -all or y - tall / 2)
+            end
+          end)
         end
         -- Far left, the crest from gearhunter.net (kept under an old art name:
         -- the game only finds new files after a full restart).
@@ -3063,14 +3096,14 @@ do
         crest:SetFrameLevel(a:GetFrameLevel() + 430)
         -- The picture has a wide clear edge, so its corners aren't cut off when turned.
         local c = crest:CreateTexture(nil, "ARTWORK"); c:SetPoint("CENTER"); c:SetTexture(ART .. "MidnightEdgeAura.tga")
-        stand(crest, "crestSpot", {x = 4, y = 12, size = 1}, "TOPLEFT", 84, 84, function(q)
+        stand(crest, "crestSpot", {x = -17, y = -44, size = .75, turn = 35}, "TOPLEFT", 84, 84, function(q)
           c:SetSize(84 * 256 / 180 * q.size, 84 * 256 / 180 * q.size); c:SetRotation(math.rad(q.turn or 0))
         end)
         local X = a.CloseButton
         if X then
           local w, h = X:GetSize()
           X:SetFrameLevel(a:GetFrameLevel() + 440)
-          stand(X, "closeSpot", {x = math.floor(a:GetWidth() - w + 2.5), y = math.floor(1.5 - h), size = 1}, "TOPLEFT", w, h)
+          stand(X, "closeSpot", {x = 764, y = 23, size = 1}, "TOPLEFT", w, h)
         end
         a:SetClampRectInsets(-310, 0, 124, 0)
         for n = 1, 7 do
