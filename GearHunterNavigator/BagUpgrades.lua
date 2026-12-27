@@ -2993,7 +2993,9 @@ do
           end)
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
-            me:SetFrameLevel(a:GetFrameLevel() + 420)
+            -- Behind the window: it covers whatever part of him overlaps it.
+            if a:GetFrameLevel() < 4 then a:SetFrameLevel(4) end
+            me:SetFrameLevel(a:GetFrameLevel() - 2)
             -- Only the part of him outside the window takes clicks, so the
             -- slots behind his shoulder always work.
             stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q)
