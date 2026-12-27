@@ -1541,6 +1541,7 @@ do
     if e == "AUCTION_HOUSE_SHOW" then
       if not button and AuctionHouseFrame then
         button = CreateFrame("Button", nil, AuctionHouseFrame, "UIPanelButtonTemplate")
+        GHN.auctionScanButton = button
         button:SetSize(150, 22)
         button:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", -4, 1)
         button:SetScript("OnClick", function() GHN:ScanAllPrices() end)
@@ -1880,7 +1881,7 @@ do
     local name = over:CreateFontString(nil, "OVERLAY"); name:SetFont(font, 21, "OUTLINE")
     name:SetPoint("TOPLEFT", a, "TOPLEFT", 14, -12); name:SetText("GEAR HUNTER"); name:SetTextColor(1, .82, .34)
     name:SetShadowColor(cr, cg, cb, .8); name:SetShadowOffset(0, -1)
-    local sub = over:CreateFontString(nil, "OVERLAY"); sub:SetFont(font, 11, "OUTLINE")
+    local sub = over:CreateFontString(nil, "OVERLAY"); sub:SetFont(font, 12, "OUTLINE")
     sub:SetPoint("TOP", name, "BOTTOM", 0, -2); sub:SetText("N  A  V  I  G  A  T  O  R"); sub:SetTextColor(cr, cg, cb)
     local line = over:CreateTexture(nil, "ARTWORK"); line:SetPoint("TOP", sub, "BOTTOM", 0, 2); line:SetSize(170, 16)
     line:SetTexture(ART .. "MidnightGlow.tga"); line:SetBlendMode("ADD"); line:SetVertexColor(1, .8, .4, .9)
@@ -1911,9 +1912,15 @@ do
   end
   local tabs = {}
   local function paintTabs()
-    for tab, bg in pairs(tabs) do
+    for tab, t in pairs(tabs) do
       local on = tab.LeftActive and tab.LeftActive:IsShown()
-      bg:SetColorTexture(unpack(on and GOLD or DARK))
+      t.bg:SetColorTexture(unpack(on and BLUE or DARK))
+      t.halo:SetShown(on == true)
+      local text = tab.Text or (tab.GetFontString and tab:GetFontString())
+      if text then
+        text:ClearAllPoints(); text:SetPoint("CENTER", 0, 0)
+        if on then text:SetTextColor(1, 1, 1) else text:SetTextColor(1, .82, .34) end
+      end
     end
   end
   local function paint(f, header)
@@ -1923,8 +1930,7 @@ do
     if kind == "Button" and f.Left and f.Right and (f.Middle or f.Center) then
       for _, k in ipairs({"Left", "Middle", "Center", "Right", "LeftActive", "MiddleActive", "RightActive"}) do hide(f[k]) end
       if f.LeftActive then
-        tabs[f] = fill(f, DARK, TRIM, 1, 3, -2, -3, 2)
-        glow(f, 6, .55)
+        tabs[f] = {bg = fill(f, DARK, TRIM, 1), halo = glow(f, 9, .9)}
       else
         local bg = fill(f, header and DARK or BLUE, header and STEEL or TRIM, 1, 0, header and 0 or -1, 0, header and 0 or 1)
         if not header then
@@ -1954,6 +1960,28 @@ do
       end
     end
   end
+  -- One row under the window, clear of the frame: the three pages on the
+  -- left, Gear Hunter's own two on the right.
+  local function arrange(a)
+    local last
+    for _, tab in ipairs({a.BuyTab, a.SellTab, a.AuctionsTab}) do
+      if tabs[tab] then
+        tab:ClearAllPoints()
+        if last then tab:SetPoint("LEFT", last, "RIGHT", 10, 0) else tab:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 8, -20) end
+        tab:SetSize(108, 30); tab:SetFrameLevel(a:GetFrameLevel() + 410)
+        last = tab
+      end
+    end
+    local prev
+    for _, b in ipairs({GHN.auctionScanButton or false, GHN.auctionLevelButton or false}) do
+      if b then
+        b:ClearAllPoints()
+        if prev then b:SetPoint("RIGHT", prev, "LEFT", -10, 0) else b:SetPoint("TOPRIGHT", a, "BOTTOMRIGHT", -8, -20) end
+        b:SetSize(158, 30); b:SetFrameLevel(a:GetFrameLevel() + 410)
+        prev = b
+      end
+    end
+  end
   local function dress()
     local a = AuctionHouseFrame
     if not a or not a:IsShown() or not GHN:AlertOption("auctionSkin") then return end
@@ -1967,6 +1995,7 @@ do
       if title then title:SetTextColor(1, .79, .36) end
     end
     walk(a, 0)
+    arrange(a)
     paintTabs()
   end
   local ev = CreateFrame("Frame")

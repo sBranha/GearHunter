@@ -1090,6 +1090,7 @@ do
           end
         elseif e == "AUCTION_HOUSE_SHOW" and not opener and AuctionHouseFrame then
           opener = CreateFrame("Button", nil, AuctionHouseFrame, "UIPanelButtonTemplate")
+          GHN.auctionLevelButton = opener
           opener:SetSize(150, 22); opener:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", -158, 1); opener:SetText("Level a profession")
           opener:SetScript("OnClick", function() GHN:ToggleLevel() end)
         end
