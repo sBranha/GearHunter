@@ -9,7 +9,7 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
     {version="0.8.2",title="Wanted in chat",items={
-        "When someone in trade or guild chat wants something one of your characters can make, you get a line saying who's asking, which profession makes it and which character can.",
+        "When someone in trade or guild chat wants something crafted, you get a line saying who's asking, which profession makes it and which of your characters can.",
         "Item tooltips say which profession makes the item.",
         "Open each character's profession window once, so Navigator knows their recipes."},
         how="Type /ghwanted for the last ones. Turn it off in /ghsettings."},

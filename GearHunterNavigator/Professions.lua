@@ -596,7 +596,7 @@ do
     elseif #lacks > 0 then
       return "Made by " .. p .. ". " .. (names(lacks, me):gsub("^you", "You")) .. (lacks[1] == me and #lacks == 1 and " have" or " has") .. " that profession, but not this recipe.", false
     end
-    return "Made by " .. p .. ". None of your characters has that profession, that I've seen.", false
+    return "Made by " .. p .. ". I haven't seen that profession on any of your characters.", false
   end
   GHN.CraftAnswer = function(_, r) return answer(r) end
 
@@ -660,8 +660,8 @@ do
       table.insert(db.wanted, 1, {who = who, name = w.r.name, line = w.r.line, base = w.r.base, link = w.link, at = again or time(), guild = guild or nil})
       if not again then
         local text, shout = answer(w.r)
-        if shout then
-          say(nameLink(who) .. " wants " .. w.link .. ". " .. text)
+        say(nameLink(who) .. " wants " .. w.link .. ". " .. text)
+        if shout then -- the sound is only for something you could make
           if GHN:AlertOption("alertSound") and PlaySound and SOUNDKIT and SOUNDKIT.TELL_MESSAGE then pcall(PlaySound, SOUNDKIT.TELL_MESSAGE) end
         end
       end

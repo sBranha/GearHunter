@@ -1,6 +1,6 @@
 # Gear Hunter Navigator v0.8.2
 
-- Wanted in chat: when someone in trade or guild chat is looking for something one of your characters can make, you get a line with who's asking, which profession makes it, and which character can. Click the name to whisper.
+- Wanted in chat: when someone in trade or guild chat is looking for something crafted, you get a line with who's asking, which profession makes it, and which of your characters can. It plays a sound when one of them can. Click the name to whisper.
 - /ghwanted lists the last ones, so you can still find them after a reload or on another character.
 - Item tooltips say which profession makes the item and which of your characters can. It covers every Midnight recipe and older gear and decor.
 - Open each character's profession window once, so Navigator knows which recipes they have. Turn it off in /ghsettings.
