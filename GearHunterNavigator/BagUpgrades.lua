@@ -2057,8 +2057,8 @@ do
       self:SetScript("OnUpdate", function()
         local px = UIParent:GetEffectiveScale()
         local x = GetCursorPosition() - (a:GetLeft() or 0) * a:GetEffectiveScale()
-        local most = math.min(2, UIParent:GetHeight() * .92 / (o.tall and o.tall() or a:GetHeight()), UIParent:GetWidth() * .97 / a:GetWidth())
-        size(math.max(.8, math.min(most, x / (a:GetWidth() * px))))
+        local most = math.min(2, UIParent:GetHeight() * .92 / (o.tall and o.tall() or a:GetHeight()), o.want and o.want(UIParent:GetWidth() * .94) or UIParent:GetWidth() * .97 / a:GetWidth())
+        size(math.max(.8, math.min(most, o.want and o.want(x / px) or x / (a:GetWidth() * px))))
       end)
     end)
     grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
@@ -2420,7 +2420,7 @@ do
   -- the header: the map itself, its pins and your quests are untouched.
   local m = WorldMapFrame
   if m and m.BorderFrame and hooksecurefunc then
-    local MW, front, back
+    local MW, front, back, nav
     local function on() return GHN.db and GHN:AlertOption("mapLook") end
     local function can() -- the game locks some windows in a fight
       return not m.isMaximized and not (InCombatLockdown and InCombatLockdown() and m:IsProtected())
@@ -2435,20 +2435,36 @@ do
       local k = math.max(.6, math.min(1, (room:GetRight() - room:GetLeft() - 14) / want))
       if math.abs(bar:GetScale() - k) > .01 then bar:SetScale(k); nav() end
     end
+    -- Drag the corner and only the map grows: the quest list beside it is
+    -- scaled back by as much, and the window is only as wide as that needs.
+    -- Seen from the map its own area never changes, so clicks stay right.
+    local quests, spot, tabAt = QuestMapFrame, nil, nil
+    local function mapWide() return plain(m.minimizedWidth) or 702 end
+    local function logWide() return plain(m.questLogWidth) or 333 end
+    local function logOpen() return quests and quests:IsShown() and not m.isMaximized end
+    local function locked() return InCombatLockdown and InCombatLockdown() and m:IsProtected() end
+    local function usualWidth() -- before the game measures it
+      if MW and logOpen() and not locked() then m:SetWidth(mapWide() + logWide()) end
+    end
     local function scaled() -- the frame and the glow keep the map's size
       if not MW then return end
       local v = m.isMaximized and 1 or tonumber(GHN.db.mapScale) or 1
-      if not (InCombatLockdown and InCombatLockdown() and m:IsProtected()) and math.abs(m:GetScale() - v) > .001 then m:SetScale(v) end
-      front:SetScale(m:GetScale()); back:SetScale(m:GetScale())
+      if not locked() and math.abs(m:GetScale() - v) > .001 then m:SetScale(v) end
+      local k = m:GetScale()
+      front:SetScale(k); back:SetScale(k)
       MW.grip:SetShown(not m.isMaximized)
-    end
-    local function icons() -- quests, events and the legend stick out past the frame
-      local tab = QuestMapFrame and QuestMapFrame.QuestsTab
-      if not tab or tab.GHNOut then return end
-      local p, rel, rp, x, y = tab:GetPoint()
-      if not p then return end
-      tab.GHNOut = true
-      tab:ClearAllPoints(); tab:SetPoint(p, rel, rp, (x or 0) + 21, y or 0)
+      if not logOpen() or locked() then return end
+      if not spot then
+        spot = {}
+        for n = 1, quests:GetNumPoints() do spot[n] = {quests:GetPoint(n)} end
+        if quests.QuestsTab and quests.QuestsTab:GetPoint() then tabAt = {quests.QuestsTab:GetPoint()} end
+      end
+      quests:SetScale(1 / k)
+      for _, q in ipairs(spot) do quests:SetPoint(q[1], q[2], q[3], (q[4] or 0) * k, (q[5] or 0) * k) end
+      -- Quests, events and the legend stick out past the frame.
+      if tabAt then quests.QuestsTab:SetPoint(tabAt[1], tabAt[2], tabAt[3], (tabAt[4] or 0) + 4 + 17 * k, tabAt[5] or 0) end
+      m:SetWidth(mapWide() + logWide() / k)
+      if m.TitleCanvasSpacerFrame then m.TitleCanvasSpacerFrame:SetPoint("BOTTOMRIGHT", m, "TOPRIGHT", -3 - logWide() / k, -67) end
     end
     local function header()
       if not MW or not on() then return end
@@ -2460,7 +2476,7 @@ do
       back:SetShown(not m.isMaximized) -- the big map has its own, below
     end
     local busy
-    local function nav() -- where the round picture was
+    function nav() -- where the round picture was
       if busy or not MW or not on() or not m.NavBar or not m.TitleCanvasSpacerFrame then return end
       busy = true
       local k = m.NavBar:GetScale()
@@ -2478,6 +2494,7 @@ do
         front:EnableMouse(false); back:EnableMouse(false)
         fill(m, NAVY, TRIM, 2)
         MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, inline = true, resized = function() scaled() end, top = 34, right = -176, can = can,
+          want = function(px) return logOpen() and (px - logWide()) / mapWide() or px / m:GetWidth() end,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, m) end end})
         -- With the big map, the scene and the glow fill the black on both
         -- sides. They sit on the game's own backdrop, so they cover the rest
@@ -2528,15 +2545,16 @@ do
         -- Let the scene show through behind the quest list.
         local q = QuestMapFrame and QuestMapFrame.QuestsFrame
         local bg = q and ((q.ScrollFrame and q.ScrollFrame.Background) or q.Background)
-        if bg and bg.SetAlpha then bg:SetAlpha(.4) end
+        if bg and bg.SetAlpha then bg:SetAlpha(.4); bg:SetPoint("BOTTOMRIGHT", bg:GetParent(), "BOTTOMRIGHT", 0, 0) end
         MW.paintScene()
       end
-      front:Show(); header(); nav(); icons(); scaled(); MW.place()
+      front:Show(); header(); nav(); scaled(); MW.place()
     end
     local function go() GHN:Safe("World map look", dressMap) end
     m:HookScript("OnShow", go)
     m:HookScript("OnHide", function() if front then front:Hide(); back:Hide() end end)
-    for _, k in ipairs({"SynchronizeDisplayState", "Minimize", "Maximize"}) do if type(m[k]) == "function" then hooksecurefunc(m, k, go) end end
+    if type(m.SetQuestLogPanelShown) == "function" then hooksecurefunc(m, "SetQuestLogPanelShown", function() if on() then GHN:Safe("World map look", usualWidth) end end) end
+    for _, k in ipairs({"SynchronizeDisplayState", "Minimize", "Maximize", "UpdateSpacerFrameAnchoring"}) do if type(m[k]) == "function" then hooksecurefunc(m, k, go) end end
   end
 
   -- ================================================== bank by expansion ==
