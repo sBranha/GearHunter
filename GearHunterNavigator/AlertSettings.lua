@@ -21,6 +21,7 @@ local OPTIONS = {
   {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},
   {key = "altGear", label = "Tell me when another character has better gear for me", tip = "Only counts gear you could send over, not soulbound gear. /ghalts lists it.", default = true},
   {key = "altLoot", label = "Tell me when loot is an upgrade for another character", tip = "Only for account bound and bind on equip gear, never soulbound.", default = true},
+  {key = "wantedChat", label = "Tell me when someone wants something I can make", tip = "Watches trade and guild chat for people looking for a crafted item, and says which of your characters can make it. Item tooltips show which profession makes it. /ghwanted lists the last ones.", default = true},
   {head = "Your bags"},
   {key = "openMark", label = "Remind me to open or use things", tip = "A glow on bags and chests to open, and on profession knowledge, pets, toys and recipes you could use. You get a line in chat too.", default = true},
   {key = "junkMark", label = "Put a coin on junk in my bags", tip = "Marks gray items and white armor and weapons and adds a Sell button to vendors. Skips upgrades, gear sets and looks you haven't collected.", default = true},

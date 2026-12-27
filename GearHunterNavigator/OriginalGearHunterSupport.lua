@@ -8,6 +8,11 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.8.2",title="Wanted in chat",items={
+        "When someone in trade or guild chat wants something one of your characters can make, you get a line saying who's asking, which profession makes it and which character can.",
+        "Item tooltips say which profession makes the item.",
+        "Open each character's profession window once, so Navigator knows their recipes."},
+        how="Type /ghwanted for the last ones. Turn it off in /ghsettings."},
     {version="0.8.1",title="Hey, open this",items={
         "Bags and chests glow in your bags until you open them, and you get a line in chat when you pick one up.",
         "Profession knowledge, pets, toys and recipes you don't have, and pieces you can combine get a Hey, use this.",

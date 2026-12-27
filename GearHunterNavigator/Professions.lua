@@ -411,3 +411,298 @@ do
     C_Timer.After(e == "PLAYER_ENTERING_WORLD" and 6 or 3, function() waiting = nil; GHN:Safe("Professions, all characters", readMine) end)
   end)
 end
+
+-- ============================================================ wanted ==
+-- Someone in trade chat is looking for something you could make: say who's
+-- asking, which profession makes it, and which of your characters can.
+-- /ghwanted shows the last ones again, on any character.
+do
+  -- {recipe group, profession, "itemIDs=Name;..."}. Read from the game itself.
+  local RECIPES = {
+    {2437, 164, "252397=Brennadam Grinder;252399=Stormsong Stove;283303=Nomad's Steel Forge"},
+    {2454, 164, "247922=Suramar Fence;247909=Suramar Fencepost;245408=Tauren Soup Pot;282124=Gleaming Lightforge"},
+    {2472, 164, "245600=Frostwall Forge;245436=Blackrock Weapon Rack"},
+    {2473, 164, "247752=Pandaren Fireplace;247661=Pandaren Signal Brazier"},
+    {2474, 164, "257042=Gilnean Pitchfork;257409=Standing Smoke Lamp"},
+    {2475, 164, "257040=Dalaran Runic Anvil;264710=Dalaran Sun Sconce;264676=Dalaran Sewer Gate"},
+    {2476, 164, "257035=Bronze Banner of the Exiled;257039=Draenei Crystal Forge;257036=Draenei Smith's Anvil"},
+    {2477, 164, "246111=Shadowforge Sconce;246489=Steel Ironforge Emblem"},
+    {2478, 171, "257046=Boralus Bottle Lamp;257047=Zandalari Bottle Shipment"},
+    {2479, 171, "257045=Starry Scrying Pool;256680=Arcan'dor Cutting Fountain"},
+    {2480, 171, "244318=Wine Barrel;257044=Orcish Felblood Cauldron"},
+    {2481, 171, "257043=Pandaren Alchemist's Retort;258214=Pandaren Alchemist's Kit"},
+    {2482, 171, "245517=Gilnean Cauldron;257694=Gilnean Green Potion"},
+    {2483, 171, "258212=San'layn Blood Orb;258213=Icecrown Plague Canister"},
+    {2484, 171, "264705=Glazed Sin'dorei Vial;264709=Stranglekelp Sack;264706=Shadow Council Torch;264900=Arakkoan Alchemist's Bottle;264899=Arakkoan Alchemist's Concoction"},
+    {2485, 171, "257041=Stoppered Black Potion;257100=Apothecary's Worktable"},
+    {2486, 333, "258559=Tidesage's Totem;258560=Drust Enchanter's Rod"},
+    {2487, 333, "247923=Suramar Containment Cell;256681=Nightspire Fountain;282140=Shimmering Lightforged Canister"},
+    {2488, 333, "245601=Ancestral Signal Brazier;251655=Draenethyst String Lights"},
+    {2489, 333, "257097=Intense Mogu Brazier;257096=Pandaren Table Lamp"},
+    {2491, 333, "257095=Twilight Fire Canister;257404=Pyrewood Glass Bottle"},
+    {2492, 333, "257094=Mark of the Mages' Eye;257101=Stampwhistle's Postal Portal"},
+    {2493, 333, "257037=Draenei Holo-Dais;257038=Draenei Holo-Path;257093=Aldor Stellar Console;265331=Draenei Holo-Junction"},
+    {2494, 333, "253250=Tirisfal Hollow Campfire;263027=Darkmaster's Mystical Brazier"},
+    {2499, 202, "246604=Deactivated Atomic Recalibrator;246486=Gnomish Tesla Mega-Coil;246500=Mechagon Miniature Artificial Sun;283291=Nomad's Campfire Grill"},
+    {2500, 202, "258226=Dalaran Auto-Hammer;258225=Failed Failure Detection Pylon;282144=Lightforged Recall Beacon"},
+    {2501, 202, "251482=Draenei Stargazer's Telescope;244314=Frostwall Architect's Table"},
+    {2502, 202, "247733=Halfhill Cookpot;258216=Reconstructed Mogu Lightning Drill"},
+    {2503, 202, "245602=Gilnean Problem Solver;257689=Small Gilnean Windmill"},
+    {2504, 202, "264711=Joybuzz's Joyful Wall of Trains;264708=Home Defense Gadget;264707=Resizable All-Purpose Gear"},
+    {2505, 202, "258194=Tempest Keep Cryo-Pod;258193=Draenei Holo-Projector Pedestal;258196=Draenei Transmitter"},
+    {2506, 202, "246700=Gnomish Steam-Powered Bed;246410=Dark Iron Table Saw"},
+    {2507, 773, "245416=Zuldazar Fencepost;245415=Zuldazar Fence;245499=Gilded Zandalari Table;252035=Boralus Barrel;252389=Proudmoore Shipping Crate;252401=Boralus Bookshelf;283321=Closed Vulpera Scroll"},
+    {2508, 773, "245459=Tauren Storage Chest;247916=Covered Square Suramar Table;247918=Nightborne Jeweler's Table;247925=Suramar Storage Crate;245396=Suramar Dresser;258224=Dalaran Display Shelves;282132=Eredath Artisan's Workbench;284644=Arcanist's Research Board"},
+    {2509, 773, "245534=Frostwall Elevated Brazier;244319=Wooden Shipping Crate;244317=Orcish Banded Barrel;244313=Orcish Fence;245441=Orcish Fencepost"},
+    {2510, 773, "247731=Hanging Paper Lanterns;245514=Pandaren Wooden Table;245513=Square Pandaren Table;247735=Lucky Traveler's Bench;247669=Lorewalker's Bookcase"},
+    {2511, 773, "245621=Gilnean Wooden Table;245623=Gilnean Rocking Chair;245622=Gilnean Wall Shelf;257696=Gilnean Map;257695=Gilnean Postbox"},
+    {2512, 773, "258203=Silver Dalaran Bench;258210=Dalaran Street Sign;258207=Dalaran Scholar's Bookcase;258209=Kirin Tor Crate;258204=Dalaran Post"},
+    {2513, 773, "258199=Aldor Bookcase;258198=Gilded Draenei Round Table;258215=Halaa Bench;258197=Crystal Signpost;258192=Talon King's Totem"},
+    {2514, 773, "245503=Brill Coffin Lid;245502=Brill Coffin;246420=Kharanos Bookcase;246423=Wooden Ironforge Table;258289=Thunder Bluff Totem"},
+    {2517, 755, "245414=Zandalari Skullfire Lamp;245496=Small Mask of Bwonsamdi, Loa of Graves"},
+    {2518, 755, "245557=Shaded Suramar Window;258227=Suramar Jeweler's Assortment;282126=Hanging Argunite Lamp"},
+    {2519, 755, "251495=Draenic Basin;251550=Draenethyst Sconce"},
+    {2520, 755, "247736=Jade Temple Dragon Fountain;245509=Pandaren Stone Wall;247728=Pandaren Stone Post"},
+    {2521, 755, "249143=Smoke Sconce;257406=Smoke Lamp"},
+    {2522, 755, "258211=Kirin Tor Glass Table;258208=Kirin Tor Sun Chandelier"},
+    {2523, 755, "258201=Shattrath Lamppost;258200=Shattrath Sconce;262347=Draenei Crystal Chandelier"},
+    {2524, 755, "246488=Ironforge Chandelier;246413=Blackrock Lamppost"},
+    {2525, 165, "245412=Zandalari Ritual Drum;258558=Sandfury Diplomat's Banner"},
+    {2526, 165, "245406=Tauren Leather Fence;245407=Tauren Fencepost;257400=Highmountain Tanner's Frame"},
+    {2527, 165, "245432=Blackrock Bunkbed;244323=Orcish Sleeping Cot"},
+    {2528, 165, "247856=Serenity Peak Tent;247767=Wise Pandaren's Bed"},
+    {2529, 165, "257806=Scaled Twilight Mosaic;264712=Gilnean Spare Saddle;264677=Rolled Scarab Rug"},
+    {2530, 165, "258205=Wolvar Postbag;257693=Snowfall Tribe Scare-Totem"},
+    {2531, 165, "258191=Arakkoa Decoy Scarecrow;258190=Outland Mag'har Banner"},
+    {2532, 165, "242948=Loch Modan Bearskin Rug;257725=Camp Narache Rug"},
+    {2533, 197, "243101=Red Dazar'alor Rug;245418=Zanchuli Tapestry;283299=Round Nomad's Cushion"},
+    {2534, 197, "248010=Shal'dorei Open-Air Tent;247920=Circular Shal'dorei Rug;258557=Beloved Raptor Plushie;282158=Decorative Lightweave Bolt"},
+    {2535, 197, "251546=Argussian Circular Rug;245421=Karabor Bed;258303=Beloved Elekk Plushie;284238=Beloved Murloc Plushie"},
+    {2536, 197, "247738=Pandaren Meander Rug;258302=Pandaren Fishing Net"},
+    {2537, 197, "245618=Surwich Expedition Tent;257402=\"Unity of Thorns\" Tapestry"},
+    {2538, 197, "258206=Gilded Dalaran Banner;258298=Kirin Tor Skyline Banner"},
+    {2539, 197, "258202=Grand Drape of the Exiles;258195=Draenei Weaver's Loom"},
+    {2540, 197, "243336=Elder Rise Rug;246685=Dwarven District Banner;284246=Beloved Plush Doll"},
+    {2541, 185, "245484=Boralus-Style Lobster Platter"},
+    {2543, 185, "245428=Hungry Human's Platter"},
+    {2544, 185, "247220=Mushan Dumpling Stack"},
+    {2750, 171, "257050=Veil-Secured Animacone;257051=Sintallow Candles;284552=Venthyr Alchemy Rack"},
+    {2751, 164, "257049=Bejeweled Venthyr Chalice;257048=Aspirant's Meditation Pool;283260=Anima-Powered Anvil"},
+    {2752, 185, "246705=Caramel Mint Noodle Dish"},
+    {2753, 333, "257098=Venthyr Anima Bottle;258237=Ardenweald Lamppost"},
+    {2755, 202, "258240=Kyrian Anima Barrel;258252=Cartel Xy Capture Crate"},
+    {2756, 773, "258244=Broker's Hex Table;258250=Cartel Ta Bookcase;258245=Ardenweald Hanging Baskets;258235=Aspiring Soul's Chair;258247=Large Revendreth Storage Crate;258239=Tome of Maldraxxian Rituals;258242=Hollow Night Fae Shrine;283301=Fae Moonbough Scroll;284504=Levitating Lich Library"},
+    {2757, 755, "262663=Kyrian Floating Lamp;260699=Maldraxxian Runic Tablet"},
+    {2758, 165, "258248=Margrave's Stitched Leather Rug;258238=Maldraxxian Crate"},
+    {2759, 197, "258561=Kyrian Aspirant's Rolled Cushion;264713=Heart of the Forest Banner;264678=Aspirant's Ringed Banner"},
+    {2822, 164, "211567=Draconic Combatant's Draconium Greaves;211568=Draconic Combatant's Draconium Pauldrons;211566=Draconic Combatant's Draconium Helm;211569=Draconic Combatant's Draconium Waistguard;211563=Draconic Combatant's Draconium Breastplate;210646=Flourishing Dream Helm;211565=Draconic Combatant's Draconium Gauntlets;211570=Draconic Combatant's Draconium Armguards;211564=Draconic Combatant's Draconium Sabatons;256430=Valdrakken Hanging Cauldron;256427=Wingrest Signal Brazier"},
+    {2823, 171, "257052=Dragon's Elixir Bottle;248111=Verdant Valdrakken Vase"},
+    {2824, 185, "247224=Valdrakken Blossomfruit Platter;247225=Bruffalon Rib Platter;247222=Drake Kebab Platter"},
+    {2825, 333, "256171=Five Flights' Grimoire;256170=Draconic Scribe's Basin"},
+    {2827, 202, "248113=Thaldraszus Telescope;258253=Titanic Tyrhold Fountain"},
+    {2828, 773, "211607=Draconic Combatant's Insignia of Alacrity;211606=Draconic Combatant's Medallion;211608=Draconic Combatant's Emblem;248118=Literature of the Blue Dragonflight;248120=Literature of the Red Dragonflight;248119=Literature of the Green Dragonflight;248106=Valdrakken Banded Barrel;248107=Valdrakken Storage Crate;248108=Long Valdrakken Storage Crate;264679=Valdrakken Wall Shelf"},
+    {2829, 755, "248654=Valdrakken Gilded Throne;248109=Valdrakken Fence;248110=Valdrakken Fencepost"},
+    {2830, 165, "211542=Draconic Combatant's Resilient Belt;211545=Draconic Combatant's Resilient Wristwraps;211538=Draconic Combatant's Resilient Boots;211540=Draconic Combatant's Resilient Mask;211549=Draconic Combatant's Adamant Epaulets;211550=Draconic Combatant's Adamant Girdle;211547=Draconic Combatant's Adamant Chainmail;211541=Draconic Combatant's Resilient Shoulderpads;211546=Draconic Combatant's Adamant Treads;211553=Draconic Combatant's Adamant Cuffs;211548=Draconic Combatant's Adamant Cowl;211551=Draconic Combatant's Adamant Leggings;211544=Draconic Combatant's Resilient Gloves;211552=Draconic Combatant's Adamant Gauntlets;211543=Draconic Combatant's Resilient Trousers;211539=Draconic Combatant's Resilient Chestpiece;248114=Draconic Nesting Bed;248657=Valdrakken Market Tent;284240=Beloved Ottuk Plushie;284242=Beloved Ottuuuuuuk Plushie"},
+    {2831, 197, "248121=Draconic Circular Rug;257053=Tapestry of the Five Flights;284244=Lillistrasza's Lucky Duck Plushie"},
+    {2871, 171, "244835+244838+244839=Invigorating Healing Potion;248331+248585+248586=Umbral Essentia;252758=Boulder Springs Hot Tub;257102=Nerubian Alchemist's Retort"},
+    {2872, 164, "222448=Charged Halberd;222468=Ironclaw Great Mace;225373=Algari Competitor's Shield;222466=Ironclaw Sword;222477=Dredger's Plate Vambraces;222447=Charged Claymore;222471=Dredger's Plate Sabatons;222443=Everforged Greataxe;222441=Everforged Warglaive;222437=Everforged Gauntlets;222463=Siphoning Stiletto;222478=Dredger's Developed Pauldrons;217144=Algari Competitor's Plate Sabatons;222431=Everforged Greatbelt;222470=Ironclaw Great Axe;225375=Algari Competitor's Skewer;222474=Dredger's Developed Defender;217148=Algari Competitor's Plate Pauldrons;217146=Algari Competitor's Plate Helm;222442=Everforged Mace;222473=Dredger's Developed Greatbelt;222450=Charged Invoker;222472=Dredger's Plate Breastplate;217149=Algari Competitor's Plate Waistguard;222459=Beledar's Bulwark;222440=Everforged Longsword;222446=Charged Facesmasher;222475=Dredger's Developed Helm;222465=Ironclaw Dirk;222451=Charged Slicer;222444=Charged Hexsword;225367=Algari Competitor's Dagger;222449=Charged Crusher;217147=Algari Competitor's Plate Greaves;222429=Everforged Sabatons;217145=Algari Competitor's Plate Gauntlets;222435=Everforged Vambraces;222467=Ironclaw Knuckles;222433=Everforged Helm;222432=Everforged Defender;222436=Everforged Pauldrons;225377=Algari Competitor's Sword;225371=Algari Competitor's Scepter;222476=Dredger's Developed Legplates;225376=Algari Competitor's Greatsword;222439=Everforged Dagger;225374=Algari Competitor's Axe;217143=Algari Competitor's Plate Breastplate;222445=Charged Runeaxe;222464=Ironclaw Stiletto;225366=Algari Competitor's Pickaxe;217150=Algari Competitor's Plate Armguards;222479=Dredger's Developed Gauntlets;222469=Ironclaw Axe;222438=Everforged Stabber;222430=Everforged Breastplate;222434=Everforged Legplates;222458=Sanctified Steps;245312=Rusting Bolted Bench;245323=Shredderwheel Storage Chest"},
+    {2873, 185, "235805=Authentic Undermine Clam Chowder;239170=Dornic Mine and Cheese Platter;246709=Earthen Hospitality Cheese-Like Brick;246708=Dornic Sliced Mineloaf;245326=Kaheti Predator's Assortment"},
+    {2874, 333, "249706+249707+249708=Gleeful Glamour - Ethereal;253171=Replica Awakening Machine Stasis Pod;253039=Dornogal Hanging Sconce"},
+    {2875, 202, "232985=22H Slicks;246066=Schmancy Goblin String Lights;253252=Replica Rumbling Wastes Drill Pod"},
+    {2878, 773, "222566=Vagabond's Torch;219931=Algari Competitor's Medallion;225369=Algari Competitor's Staff;222565=Inquisitor's Torch;219933=Algari Competitor's Emblem;222570=Inquisitor's Baton;222567=Vagabond's Careful Crutch;222568=Vagabond's Bounding Baton;225372=Algari Competitor's Lamp;225368=Algari Competitor's Pillar;219932=Algari Competitor's Insignia of Alacrity;222569=Inquisitor's Crutch;234248=Glyph of the Twilight Pistol Shot;234247=Glyph of the Gilded Pistol Shot;234246=Glyph of the Admiral's Pistol Shot;234245=Glyph of the Ashvane Pistol Shot;243051=Glyph of the Strix;243821+243822+243823=Contract: The K'aresh Trust;244147+244148+244149=Vantus Rune: Manaforge Omega;246809=Inspired Writer's Quill;249700=Deal: Cartel Zo;249702=Deal: Cartel Ba;249704=Deal: Cartel Om;253167=Forgeground Market Bins;253022=Dornogal Bookcase;253169=Meadery Storage Chest;253036=Freywold Table;253164=Algari Fence;253165=Algari Fencepost"},
+    {2879, 755, "235712=Void-Crystal Panther;245559=Octagonal Ochre Window;253253=Gundargaz Candelabra"},
+    {2880, 165, "217137=Algari Competitor's Chain Epaulets;217129=Algari Competitor's Leather Shoulderpads;219337=Glyph-Etched Guise;217128=Algari Competitor's Leather Mask;219329=Rune-Branded Hood;219331=Rune-Branded Waistband;217138=Algari Competitor's Chain Girdle;219479=Spelunker's Practiced Britches;219477=Spelunker's Practiced Shoulders;219492=Sanctified Torchbearer's Grips;219472=Spelunker's Leather Jerkin;217141=Algari Competitor's Chain Cuffs;217133=Algari Competitor's Leather Wristwraps;219336=Glyph-Etched Breastplate;219328=Rune-Branded Tunic;219481=Tracker's Toughened Headgear;219484=Tracker's Toughened Links;219335=Glyph-Etched Stompers;219507=Smoldering Pollen Hauberk;219478=Spelunker's Practiced Mitts;219513=Roiling Thunderstrike Talons;219474=Tracker's Chitin Cuffs;219485=Tracker's Toughened Girdle;219480=Spelunker's Practiced Sash;217139=Algari Competitor's Chain Leggings;217131=Algari Competitor's Leather Trousers;219333=Rune-Branded Grasps;217136=Algari Competitor's Chain Cowl;219509=Busy Bee's Buckle;219482=Tracker's Toughened Shoulderguards;219332=Rune-Branded Legwraps;219471=Spelunker's Leather Bands;219338=Glyph-Etched Epaulets;219483=Tracker's Toughened Handguards;217135=Algari Competitor's Chain Chainmail;219342=Glyph-Etched Vambraces;219473=Tracker's Chitin Galoshes;217132=Algari Competitor's Leather Gloves;219511=Rook Feather Wristwraps;219470=Spelunker's Leather Footpads;219340=Glyph-Etched Cuisses;219327=Rune-Branded Kickers;219475=Tracker's Chitin Hauberk;217134=Algari Competitor's Chain Treads;219339=Glyph-Etched Binding;219341=Glyph-Etched Gauntlets;217126=Algari Competitor's Leather Boots;217127=Algari Competitor's Leather Chestpiece;217130=Algari Competitor's Leather Belt;219476=Spelunker's Practiced Hat;219512=Weathered Stormfront Vest;219330=Rune-Branded Mantle;219508=Reinforced Setae Flyers;219489=Waders of the Unifying Flame;219334=Rune-Branded Armbands;217140=Algari Competitor's Chain Gauntlets;219501=Vambraces of Deepening Darkness;219502=Adrenal Surge Clasp;235335+235337+235336=Charged Armor Kit;243327=Zhevra-Stripe Rug;239214=Well-Lit Incontinental Couch"},
+    {2883, 197, "238046=Pure Energizing Fiber;238044=Pure Precise Fiber;238042=Pure Dexterous Fiber;238045=Pure Chronomantic Fiber;252755=Dornogal Framed Rug;245305=Undermine Bean Bag Chair"},
+    {2906, 171, "268954+268955=Entropic Extract;241281+241280=Composite Flora;241283+241282=Wondrous Synergist;241285+241284=Voidlight Potion Cauldron;241287+241286=Light's Preservation;241289+241288=Potion of Recklessness;241293+241292=Draught of Rampant Abandon;241291=Primal Philosopher's Stone;241295+241294=Potion of Devoured Dreams;241297+241296=Potion of Zealotry;241299+241298=Amani Extract;241301+241300=Lightfused Mana Potion;241305+241304=Silvermoon Health Potion;241303+241302=Void-Shrouded Tincture;241307+241306=Refreshing Serum;241309+241308=Light's Potential;241311+241310=Haranir Phial of Finesse;241313+241312=Haranir Phial of Ingenuity;241317+241316=Haranir Phial of Perception;241319+241318=Cauldron of Sin'dorei Flasks;241321+241320=Flask of Thalassian Resistance;241323+241322=Flask of the Magisters;241325+241324=Flask of the Blood Knights;241327+241326=Flask of the Shattered Sun;241334=Vicious Thalassian Flask of Honor;241340=Magister's Alchemist Stone;241339+241338=Enlightenment Tonic;236951=Transmute: Mote of Wild Magic;236952=Transmute: Mote of Pure Void;236950=Transmute: Mote of Primal Energy;236949=Transmute: Mote of Light;242650+245644=Box of Rocks;245650+245651=Bouquet of Herbs;245647+245648=School of Gems;242637=Recycle Potions;242638=Recycle Flasks;262355=Entropic Illuminant;253506=Rootbound Vat;256356=Sunsmoke Censer;262354=Riftstone;262356=Haranir Preserving Agents;257420=Silvermoon Spire Fountain;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Alchemist's Moxie;=Concentration;=Resourcefulness;=Ingenuity;=Skill;271883+271884=Concentrated Silvermoon Health Potion;271886+271887=Liquid Luster;271889+271890=Alluring Nostrum;279359=Ersatz Venom Splatter"},
+    {2907, 164, "238018=Sun-Blessed Blacksmith's Hammer;238017=Sun-Blessed Leatherworker's Knife;238016=Sun-Blessed Skinning Knife;238015=Sun-Blessed Pickaxe;238014=Sun-Blessed Sickle;237952=Sun-Blessed Blacksmith's Toolbox;237951=Sun-Blessed Leatherworker's Toolset;237950=Sun-Blessed Needle Set;238013=Thalassian Blacksmith's Hammer;238012=Thalassian Leatherworker's Knife;238011=Thalassian Skinning Knife;238010=Thalassian Pickaxe;238009=Thalassian Sickle;237948=Thalassian Blacksmith's Toolbox;237947=Thalassian Leatherworker's Toolset;237946=Thalassian Needle Set;237932=Primalforged Heavy Axe;237931=Dawnforged Splitter;237930=Dawnforged War Mace;237929=Primalforged Knuckles;237928=Dawnforged Long Blade;237927=Dawnforged Edge;237926=Dawnforged Ritual Knife;237925=Blood-Tempered Gauntlets;237924=Blood-Tempered Pauldrons;237923=Blood-Tempered Bracers;237922=Blood-Tempered Leggings;237921=Blood-Tempered Basinet;237920=Blood-Tempered Bulwark;237919=Blood-Tempered Greatbelt;237918=Blood-Tempered Chestplate;237917=Blood-Tempered Greaves;237916=Thalassian Competitor's Sword;237915=Thalassian Competitor's Greatsword;237914=Thalassian Competitor's Skewer;237913=Thalassian Competitor's Splitter;237912=Thalassian Competitor's Bulwark;237911=Thalassian Competitor's Maxim;237910=Thalassian Competitor's Knife;237909=Thalassian Competitor's Pickaxe;237908=Thalassian Competitor's Plate Armguards;237907=Thalassian Competitor's Plate Waistguard;237906=Thalassian Competitor's Plate Pauldrons;237904=Thalassian Competitor's Plate Helm;237903=Thalassian Competitor's Plate Gauntlets;237902=Thalassian Competitor's Plate Sabatons;237905=Thalassian Competitor's Plate Greaves;237901=Thalassian Competitor's Plate Breastplate;237850=Farstrider's Chopper;237849=Magister's Valediction;237846=Blood Knight's Warblade;237845=Bloomforged Claw;237838=Magister's Ritual Knife;237843=Magister's Mana Sword;237848=Blood Knight's Mercy;237847=Blood Knight's Impetus;237844=Magister's Cleaver;237842=Bloomforged Greataxe;237841=Spellbreaker's Ultimatum;237840=Spellbreaker's Warglaive;237839=Spellbreaker's Blade;237837=Farstrider's Mercy;237836=Spellbreaker's Resolve;237835=Spellbreaker's Mantle;237834=Spellbreaker's Bracers;237833=Spellbreaker's Legguards;237832=Spellbreaker's Cover;237831=Spellbreaker's Rebuke;237830=Spellbreaker's Girdle;237829=Spellbreaker's Shelter;237828=Spellbreaker's March;237370+237371=Refulgent Whetstone;237367+237369=Refulgent Weightstone;237372+237373=Refulgent Razorstone;238197+238198=Refulgent Copper Ingot;238202+238203=Gloaming Alloy;238204+238205=Sterling Alloy;238209=Refulgent Repair Hammer;238020=Thalassian Master Repair Hammer;244463=Murder Row Fleet Feet;244472=Knight-Commander's Palisade;244679=Murder Row Fishhook;246537=Sunforged Blacksmith's Hammer;246536=Sunforged Leatherworker's Knife;246535=Sunforged Skinning Knife;246534=Sunforged Pickaxe;259230=Sunforged Blacksmith's Toolbox;259232=Sunforged Leatherworker's Toolset;259234=Sunforged Needle Set;246533=Sunforged Sickle;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Blacksmith's Moxie;=Concentration;=Skill;=Resourcefulness;=Ingenuity;260232=Thalassian Skeleton Key;262451=Gilded Silvermoon Anvil;262456=Ornamental Silvermoon Hanger;262457=Gilded Silvermoon Hanger;262460=Ren'dorei Anvil;262452=Masterwork Crafting Hammer;=Odious Alloy;273059+273060=Hunter's Ritual Stone;263709=Amani Forgemaster's Workbench;275305=Amani Forgemaster's Decorative Spear;279329=Amani Forgemaster's Rack"},
+    {2908, 185, "242309=Farstrider Rations;222693=Hearty Food;242272=Quel'dorei Medley;242273=Blooming Feast;242274=Champion's Bento;242275=Royal Roast;242276=Braised Blood Hunter;242277=Crimson Calamari;242278=Tasty Smoked Tetra;255846=Harandar Celebration;242280=Buttered Root Crab;242281=Glitter Skewers;242282=Null and Void Plate;242283=Sun-Seared Lumifin;242284=Void-Kissed Fish Rolls;242285=Warped Wise Wings;242286=Fel-Kissed Filet;242287=Arcano Cutlets;242288=Twilight Angler's Medley;242289=Spellfire Filet;242290=Wise Tails;242291=Fried Bloomtail;242292=Eversong Pudding;242293=Sunwell Delight;242294=Felberry Figs;242295=Hearthflame Supper;242296=Bloodthistle-Wrapped Cutlets;242297=Mana Lily Tea;242298=Argentleaf Tea;242299=Sanguithorn Tea;242300=Tranquility Bloom Tea;242301=Azeroot Tea;242302=Bloom Skewers;242303=Mana-Infused Stew;242304=Spiced Biscuits;242305=Silvermoon Standard;242306=Forager's Medley;242307=Quick Sandwich;242308=Portable Snack;228721=Hearty Feast;255845=Silvermoon Parade;255847=Impossibly Royal Roast;253403=Thalassian Fillet;255848=Flora Frenzy;=Multicraft;=Skill;=Resourcefulness;275264=Amani Cornucopia;275265=Loa's Gathering;275266=Feast of Knowledge;275258=Venom-Spiced Cutlets;275260=Puffer Plate;275261=Sweet-And-Sour Skewers;242639=Practically Pork;242640=Plant Protein"},
+    {2909, 333, "245934=Shatter Essence;=Enchant Chest - Mark of Nalorakk;=Enchant Helm - Hex of Leeching;=Enchant Helm - Empowered Hex of Leeching;=Enchant Boots - Lynx's Dexterity;=Enchant Ring - Amani Mastery;=Enchant Ring - Eyes of the Eagle;=Enchant Ring - Zul'jin's Mastery;=Enchant Shoulders - Flight of the Eagle;=Enchant Shoulders - Akil'zon's Swiftness;=Enchant Tool - Amani Perception;=Enchant Tool - Amani Resourcefulness;=Enchant Weapon - Strength of Halazzi;=Enchant Weapon - Jan'alai's Precision;=Enchant Weapon - Berserker's Rage;=Enchant Chest - Mark of the Rootwarden;=Enchant Chest - Mark of the Worldsoul;=Enchant Helm - Blessing of Speed;=Enchant Helm - Empowered Blessing of Speed;=Enchant Boots - Shaladrassil's Roots;=Enchant Ring - Nature's Wrath;=Enchant Ring - Nature's Fury;=Enchant Shoulders - Nature's Grace;=Enchant Shoulders - Amirdrassil's Grace;=Enchant Tool - Haranir Finesse;=Enchant Tool - Haranir Multicrafting;=Enchant Weapon - Worldsoul Cradle;=Enchant Weapon - Worldsoul Aegis;=Enchant Weapon - Worldsoul Tenacity;=Enchant Chest - Mark of the Magister;=Enchant Helm - Rune of Avoidance;=Enchant Helm - Empowered Rune of Avoidance;=Enchant Boots - Farstrider's Hunt;=Enchant Ring - Thalassian Haste;=Enchant Ring - Thalassian Versatility;=Enchant Ring - Silvermoon's Alacrity;=Enchant Ring - Silvermoon's Tenacity;=Enchant Shoulders - Thalassian Recovery;=Enchant Shoulders - Silvermoon's Mending;=Enchant Tool - Sin'dorei Deftness;=Enchant Tool - Ren'dorei Ingenuity;=Enchant Weapon - Flames of the Sin'dorei;=Enchant Weapon - Acuity of the Ren'dorei;=Enchant Weapon - Arcane Mastery;244032+244033=Illusory Adornment - Blooming Light;244034+244035=Illusory Adornment - Nature's Embrace;244036+244037=Illusory Adornment - Voidtouched;243773+243797=Gleeful Glamour - Blood Elf;243774+243798=Gleeful Glamour - Dark Iron Dwarf;244056+244057=Gleeful Glamour - Haranir;243775+243799=Gleeful Glamour - Draenei;243776+243800=Gleeful Glamour - Dwarf;243778+243802=Gleeful Glamour - Gnome;243779+243803=Gleeful Glamour - Goblin;243780+243804=Gleeful Glamour - Highmountain Tauren;243781+243805=Gleeful Glamour - Human;243782+243806=Gleeful Glamour - Kul Tiran;243783+243807=Gleeful Glamour - Lightforged Draenei;243784+243808=Gleeful Glamour - Mag'har Orc;243785+243809=Gleeful Glamour - Mechagnome;243786+243810=Gleeful Glamour - Night Elf;243787+243811=Gleeful Glamour - Nightborne;243788+243812=Gleeful Glamour - Orc;243789+243813=Gleeful Glamour - Pandaren;243790+243814=Gleeful Glamour - Tauren;243791+243815=Gleeful Glamour - Troll;243792+243816=Gleeful Glamour - Undead;243793+243817=Gleeful Glamour - Void Elf;243794+243818=Gleeful Glamour - Vulpera;243795+243819=Gleeful Glamour - Worgen;243796+243820=Gleeful Glamour - Zandalari Troll;244175=Runed Refulgent Copper Rod;244176=Runed Brilliant Silver Rod;244177=Runed Dazzling Thorium Rod;244178=Thalassian Spellweaver's Wand;244179=Magister's Grand Focus;243733+243734=Thalassian Phoenix Oil;243735+243736=Oil of Dawn;243737+243738=Smuggler's Enchanted Edge;243777+243801=Gleeful Glamour - Earthen;262458=Animated Sin'dorei Pick;262468=Ren'dorei Postal Repository;262450=Ensorcelled Broom;262455=Font of Gleaming Water;262459=Animated Sin'dorei Hammer;262470=Spellbound Tome of Thalassian Magics;262590=Rootflame Campfire;246693=Self-Pouring Thalassian Sunwine;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Enchanter's Moxie;=Concentration;=Skill;=Resourcefulness;=Ingenuity;267393=Radiant Shatter;267401=Dawn Shatter;=Disenchant;268038=Endless Codex of Blooming Light;268039=Endless Codex of Nature's Grace;268041=Endless Codex of the Voidtouched;=Enchant Weapon - Rite of the Hash'ey;279332=Keen Hex Mask;279362=Furious Tiki Mask;279335=Enchanted Voidwell Fish"},
+    {2910, 202, "243574+243575=Song Gear;243576+243577=Soul Sprocket;244701+244702=Perfected Cogwheel;244699+244700=Greased Cogwheel;244703+244704=Consistent Cogwheel;244697+244698=Flux Cogwheel;244751=Evercore Zoomshroud;244752=Evercore Shade;244753=Evercore Reconnaissance;244754=Evercore Vision Guard;245341=Evercore Wrist Latch;245342=Evercore Binding;245343=Evercore Chainguards;245344=Evercore Gear Weight;244743=Aetherlume Eye Wrap;244744=Aetherlume Optics;244745=Aetherlume Vision Shroud;244746=Aetherlume Sun Guard;244747=Aetherlume Silken Cuffs;244748=Aetherlume Bands;244749=Aetherlume Bracelets;244750=Aetherlume Guards;244771=Aetherlume Softsteppers;244772=Aetherlume Runners;244773=Aetherlume Clonkers;244774=Aetherlume Stompers;244759=Quel'dorei Cloth Goggles;244760=Quel'dorei Leather Optics;244761=Quel'dorei Mail Shroud;244762=Quel'dorei Visor;244755=Quel'dorei Silken Cuffs;244756=Quel'dorei Bands;244757=Quel'dorei Bracelets;244758=Quel'dorei Guards;244767=Quel'dorei Softsteppers;244768=Quel'dorei Runners;244769=Quel'dorei Clonkers;244770=Quel'dorei Stompers;244710=Sin'dorei Headlamp;244711=Farstrider Hobbyist Rod;244717=Junker's Multitool;244716=Sin'dorei Gilded Hardhat;244713=Farstrider Clampers;244719=Farstrider Rock Satchel;244707=Farstrider Fabric Cutters;244709=Junker's Junk Visor;244712=Sin'dorei Angler's Rod;244718=Turbo-Junker's Multitool;244715=Farstrider Hardhat;244714=Sin'dorei Clampers;244720=Junker's Big Ol' Bag;244708=Sin'dorei Snippers;244735=Thalassian Competitor's Cloth Goggles;244736=Thalassian Competitor's Leather Optics;244737=Thalassian Competitor's Mail Visor;244738=Thalassian Competitor's Plate Guard;244739=Thalassian Competitor's Cloth Cuffs;244740=Thalassian Competitor's Leather Bands;244741=Thalassian Competitor's Mail Links;244742=Thalassian Competitor's Plate Bindings;248130=Lucky Keychain;248136=M3DDY, Travel-Sized;248132+248133=Kinetic Ankle Primers;255843+255844=HU5H, Nonchalant Pup;248135+248592=B1P, Scorcher of Souls;248486+269586=Emergency Soul Link;248137=M3DDY;248409=W-47CH D0G;248138=Curious Red Button;248485=Wormhole Generator: Quel'Thalas;253849=Recycling;245337=Evercore Swiftfeet;245338=Evercore Stitchwraps;245339=Evercore Turbochains;245340=Evercore Greaseplates;262618=Ren'dorei Void Projector;263049=Ren'dorei Lightpost;246460=Ambient Aethercharged Crystal;262465=Ren'dorei Stargazer;262789=Small Telogrus Lamp;262617=Ren'dorei Crafting Framework;262602=Ren'dorei Warp Orb;244763=Thalassian Competitor's Cloth Tip-Toes;244764=Thalassian Competitor's Leather Sliders;244765=Thalassian Competitor's Mail Footlinks;244766=Thalassian Competitor's Plate Dunkers;257745+257746=Farstrider's Hawkeye;257747+257748=Smuggler's Lynxeye;257749+257750=Laced Zoomshots;257751+257752=Weighted Boomshots;257735+257741=B0P, Curator of Booms;259171=Head-Mounted Beam Bummer;259173=Rock Bonkin' Hardhat;259175=Heavy-Duty Rock Assister;259177=Self-Sharpening Sin'dorei Snippers;259179=Sin'dorei Reeler's Rod;259181=Giga-Gem Grippers;259183=Turbo-Junker's Multitool v9;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Engineer's Moxie;=Concentration;=Skill;=Resourcefulness;=Ingenuity;268475=Evercore Dome Dinger;268477=P.O.W. x3;268479=Thalassian Competitor's Rifle;273062+273063=Coiled Snake-Eye;279337=Coiled Amani Hookshot;279339=Proudmoore Ship-in-a-Bottle;279341=Aetherlume Field Lamp;=R0CKY;275683=G-00;275676=R0CKY-To-Go"},
+    {2913, 773, "245805+245806=Sienna Ink;245801+245802=Munsell Ink;245764+245765=Codified Azeroot;245766+245767=Soul Cipher;245779=Hobbyist Rolling Pin;245777=Hobbyist Alchemist's Mixing Rod;245775=Hobbyist Scribe's Quill;245780=Sin'dorei Rolling Pin;245778=Sin'dorei Alchemist's Mixing Rod;245776=Sin'dorei Quill;245763=Thalassian Treatise on Blacksmithing;245762=Thalassian Treatise on Mining;245761=Thalassian Treatise on Herbalism;245760=Thalassian Treatise on Jewelcrafting;245759=Thalassian Treatise on Enchanting;245758=Thalassian Treatise on Leatherworking;245757=Thalassian Treatise on Inscription;245756=Thalassian Treatise on Tailoring;245755=Thalassian Treatise on Alchemy;245828=Thalassian Treatise on Skinning;245809=Thalassian Treatise on Engineering;245791+245792=Thalassian Missive of the Quickblade;245789+245790=Thalassian Missive of the Peerless;245787+245788=Thalassian Missive of the Harmonious;245785+245786=Thalassian Missive of the Fireflash;245783+245784=Thalassian Missive of the Feverflare;245781+245782=Thalassian Missive of the Aurora;245826+245827=Thalassian Missive of Deftness;245824+245825=Thalassian Missive of Perception;245822+245823=Thalassian Missive of Finesse;245820+245821=Thalassian Missive of Crafting Speed;245818+245819=Thalassian Missive of Multicraft;245816+245817=Thalassian Missive of Resourcefulness;245814+245815=Thalassian Missive of Ingenuity;245879+245880=Vantus Rune: Radiant;245799+245800=Contract: The Silvermoon Court;245797+245798=Contract: The Amani Tribe;245795+245796=Contract: The Hara'ti;245793+245794=Contract: The Singularity;245773=Faunatender's Baton;245772=Floratender's Crutch;245768=Rootwarden's Lamp;265336=Faunatender's Trust;245771=Aln'hara Pikestaff;245770=Aln'hara Cane;245769=Aln'hara Lantern;265337=Aln'hara Sprigshot;245870=Thalassian Competitor's Lamp;268365=Thalassian Competitor's Staff;245868=Thalassian Competitor's Pillar;245753=Thalassian Competitor's Emblem;245752=Thalassian Competitor's Insignia of Alacrity;245751=Thalassian Competitor's Medallion;246305=Darkmoon Dominion: Blood;246306=Darkmoon Dominion: Rot;246304=Darkmoon Dominion: Hunt;246307=Darkmoon Dominion: Void;245871=Darkmoon Sigil: Blood;245877=Darkmoon Sigil: Rot;245875=Darkmoon Sigil: Hunt;245873=Darkmoon Sigil: Void;245813=Transcribe: Void;251922=Inscribe: Void;245811=Transcribe: Rot;251920=Inscribe: Rot;245812=Transcribe: Hunt;251921=Inscribe: Hunt;245810=Transcribe: Blood;251919=Inscribe: Blood;262612=Sturdy Ren'dorei Cask;262790=Restful Bronze Bench;262464=Floating Void-Touched Tome;262594=Homely Sin'dorei Shelf;262616=Lively Songwriter's Quill;262598=Open Sin'dorei Scroll;262597=Gilded Eversong Book;262615=Sin'dorei Phoenix Quill;262595=Homely Wall Shelves;262601=Wild Hanging Scroll;253508=Harandar Signpost;263034=Magnificent Towering Bookcase;245869=Thalassian Competitor's Bow;259205=Gilded Alchemist's Mixing Rod;259207=Gilded Sin'dorei Rolling Pin;259209=Gilded Sin'dorei Quill;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Scribe's Moxie;=Concentration;=Skill;=Resourcefulness;=Ingenuity;262908=Midnight Milling;272194+272195=Vantus Rune: Tides;280752=\"Cursed Gaze of Ula'tek\" Mural;280757=Chiseled Amani Tablet;277968+277969=Contract: Zul'jarra's Forces;282190=Apple Bobbing Bucket"},
+    {2914, 755, "240855+240856=Quick Peridot;240857+240858=Deadly Peridot;240859+240860=Masterful Peridot;240861+240862=Versatile Peridot;240887+240888=Flawless Quick Peridot;240889+240890=Flawless Deadly Peridot;240891+240892=Flawless Masterful Peridot;240893+240894=Flawless Versatile Peridot;240883+240884=Quick Lapis;240881+240882=Deadly Lapis;240885+240886=Masterful Lapis;240879+240880=Versatile Lapis;240915+240916=Flawless Quick Lapis;240913+240914=Flawless Deadly Lapis;240917+240918=Flawless Masterful Lapis;240911+240912=Flawless Versatile Lapis;240867+240868=Quick Amethyst;240865+240866=Deadly Amethyst;240863+240864=Masterful Amethyst;240869+240870=Versatile Amethyst;240899+240900=Flawless Quick Amethyst;240897+240898=Flawless Deadly Amethyst;240895+240896=Flawless Masterful Amethyst;240901+240902=Flawless Versatile Amethyst;240873+240874=Quick Garnet;240871+240872=Deadly Garnet;240875+240876=Masterful Garnet;240877+240878=Versatile Garnet;240905+240906=Flawless Quick Garnet;240903+240904=Flawless Deadly Garnet;240907+240908=Flawless Masterful Garnet;240909+240910=Flawless Versatile Garnet;240966+240967=Powerful Eversong Diamond;240968+240969=Telluric Eversong Diamond;240970+240971=Stoic Eversong Diamond;240982+240983=Indecipherable Eversong Diamond;240974+240975=Kaleidoscopic Prism;240972+240973=Sin'dorei Lens;240991+240990=Sunglass Vial;251487+251488=Prismatic Focusing Iris;251489+251490=Stabilizing Gemstone Bandolier;251513=Loa Worshiper's Band;241137+241138=Harandar Peridot Prism;241132+241131=Amani Lapis Prism;241133+241134=Tenebrous Amethyst Prism;241135+241136=Sanguine Garnet Prism;240949=Masterwork Sin'dorei Band;240950=Masterwork Sin'dorei Amulet;241140=Signet of Azerothian Blessings;241139=Thalassian Phoenix Torque;240947=Gleaming Copper Band;240948=Nocturnal Charm;240956=Silvermoon Focusing Shard;240955=Silvermoon Loupes;240954=Fantastic Font Focuser;240953=Bold Biographer's Bifocals;240960=Sin'dorei Enchanter's Crystal;240959=Sin'dorei Jeweler's Loupes;240958=Improved Right-Handed Magnifying Glass;240957=Sin'dorei Scribe's Spectacles;241141=Monologuer's Chalice;241142=Determined Heliotrope;241143=Cognitive Heliotrope;241144=Enduring Heliotrope;240951=Thalassian Competitor's Signet;240952=Thalassian Competitor's Amulet;194709=Midnight Prospecting;201926=Midnight Crushing;246526=Mage-Eye Precision Loupes;246525=Thalassian Scribe's Crystalline Lens;246524=Flawless Text Scrutinizers;246527=Attuned Thalassian Rune-Prism;262461=Tenebrous Ren'dorei Armillary;262471=Bejeweled Sin'dorei Lyre;248965=Resplendent Highborne Statue;262613=Replica Haranir Mural;262454=Shining Sin'dorei Hourglass;262469=Brilliant Phoenix Harp;251073=Voidstone Shielding Array;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Jewelcrafter's Moxie;=Concentration;=Skill;=Resourcefulness;=Ingenuity;273065+273066=Polished Ammolite;279356=Opalescent Amani Peridot;279343=Piercing Amani Lapis;280762=Roaring Amani Garnet;242786=Refine Crystalline Glass |A:Professions-ChatIcon-Quality-12-Tier2:20:20|a;242789=Refine Dusk-Shrouded Stone |A:Professions-ChatIcon-Quality-12-Tier2:20:20|a"},
+    {2915, 165, "244612=Row Walker's Deflectors;244613=Row Walker's Insurance;244614=Row Walker's Swiftgrips;244606=Hexwoven Strand;244553=Thalassian Competitor's Leather Boots;244554=Thalassian Competitor's Leather Chestpiece;244559=Thalassian Competitor's Leather Gloves;244555=Thalassian Competitor's Leather Mask;244558=Thalassian Competitor's Leather Trousers;244556=Thalassian Competitor's Leather Shoulderpads;244557=Thalassian Competitor's Leather Belt;244560=Thalassian Competitor's Leather Wristwraps;244601=World Tree Rootwraps;244587=Smuggler's Leather Tunic;244585=Smuggler's Leather Footpads;244593=Smuggler's Reinforced Gloves;244591=Smuggler's Reinforced Hood;244594=Smuggler's Reinforced Pants;244592=Smuggler's Reinforced Shoulderguards;244595=Smuggler's Reinforced Binding;244586=Smuggler's Leather Wristbands;244570=Silvermoon Agent's Coat;244569=Silvermoon Agent's Sneakers;244575=Silvermoon Agent's Handwraps;244571=Silvermoon Agent's Cover;244574=Silvermoon Agent's Leggings;244572=Silvermoon Agent's Mantle;244573=Silvermoon Agent's Utility Belt;244576=Silvermoon Agent's Deflectors;244602=Ranger-General's Grips;244605=Axe-Flingin' Bands;244609=World Tender's Trunkplate;244610=World Tender's Rootslippers;244611=World Tender's Barkclasp;244562=Thalassian Competitor's Chain Tunic;244561=Thalassian Competitor's Chain Stompers;244567=Thalassian Competitor's Chain Grips;244563=Thalassian Competitor's Chain Cowl;244566=Thalassian Competitor's Chain Leggings;244564=Thalassian Competitor's Chain Epaulets;244565=Thalassian Competitor's Chain Girdle;244568=Thalassian Competitor's Chain Cuffs;244590=Scout's Scaled Vest;244588=Scout's Scaled Boots;244598=Scout's Polished Gauntlets;244596=Scout's Polished Skullcap;244599=Scout's Polished Legguards;244597=Scout's Polished Spaulders;244600=Scout's Polished Wrap;244589=Scout's Scaled Bracers;244578=Farstrider's Scouting Vest;244577=Farstrider's Razor Talons;244583=Farstrider's Sharpened Claws;244579=Farstrider's Unwavering Visage;244582=Farstrider's Reinforced Faulds;244580=Farstrider's Brilliant Plumes;244581=Farstrider's Trophy Belt;244584=Farstrider's Plated Bracers;244640+244641=Forest Hunter's Armor Kit;244642+244643=Blood Knight's Armor Kit;244644+244645=Thalassian Scout Armor Kit;244639=Void-Touched Drums;244620=Chemist's Cap;244626=Sin'dorei Alchemist's Hat;244812=Thalassian Alchemist's Mixcap;244627=Apprentice Smith's Apron;244628=Sin'dorei Forgemaster's Cover;244813=Thalassian Ironbender's Regalia;244618=Tinker's Handguard;244624=Sin'dorei Engineer's Gloves;244810=Thalassian Scrapmaster's Gauntlets;244615=Eversong Botanist's Satchel;244621=Sin'dorei Herbalist's Backpack;244807=Thalassian Herbtender's Cradle;244629=Apprentice Jeweler's Apron;244630=Sin'dorei Jeweler's Cover;244814=Thalassian Gemshaper's Grand Cover;244619=Hideworker's Cover;244625=Sin'dorei Leathershaper's Smock;244811=Thalassian Hideshaper's Regalia;244616=Skinner's Backpack;244622=Sin'dorei Hunter's Pack;244808=Thalassian Wildseeker's Workbag;244617=Skinner's Cap;244623=Eversong Hunter's Headcover;244809=Thalassian Wildseeker's Stridercap;244631+244632=Scalewoven Hide;244633+244634=Infused Scalewoven Hide;244635+244636=Sin'dorei Armor Banding;244637+244638=Silvermoon Weapon Wrap;244603+244604=Blessed Pango Charm;244607+244608=Primal Spore Binding;244674+244675=Devouring Banding;262449=Embossed Sin'dorei Fur Rug;253457=Leather-Bound Haranir Wall Shelf;265791=Haranir Canopy Bed;262589=Simple Haranir Table;262600=Stitched Haranir Rug;243090=Sturdy Haranir Chair;264244=Plush Haranir Leather Pillow;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Leatherworker's Moxie;=Concentration;=Skill;=Resourcefulness;=Ingenuity;270058=Rope Lynx Harness;273068+273069=Adorned Fang;266170=Flat Snakeskin Canopy;279346=Stretched Snakeskin Rack;279348=Mounted Moby"},
+    {2918, 197, "239198+239200=Arcanoweave Bolt;239201+239202=Sunfire Silk Bolt;239700+239701=Bright Linen Bolt;239702+239703=Imbued Bright Linen Bolt;239711+239713=Bright Linen Bandage;239652=Martyr's Crown;239653=Martyr's Gloves;239649=Martyr's Waistwrap;239648=Martyr's Bindings;239655=Martyr's Vestments;239651=Martyr's Leggings;239654=Martyr's Slippers;239650=Martyr's Mantle;239656=Adherent's Silken Shroud;239668=Courtly Helm;239669=Courtly Gloves;239670=Courtly Belt;239671=Courtly Wrists;239672=Courtly Robes;239676=Courtly Pants;239673=Courtly Slippers;239674=Courtly Cloak;239675=Courtly Shoulders;240164+240165=Sunfire Silk Lining;240166+240167=Arcanoweave Lining;239635=Elegant Artisan's Alchemy Coveralls;239636=Elegant Artisan's Cooking Hat;239637=Elegant Artisan's Enchanting Hat;239638=Elegant Artisan's Fishing Hat;239639=Elegant Artisan's Herbalism Hat;239640=Elegant Artisan's Tailoring Robe;239641=Bright Linen Alchemy Apron;239642=Chef's Bright Linen Cooking Chapeau;239643=Bright Linen Enchanting Hat;239644=Bright Linen Fishing Hat;239645=Bright Linen Herbalism Hat;239646=Bright Linen Tailoring Robe;240094+240133=Sunfire Silk Spellthread;240154+240155=Arcanoweave Spellthread;240156+240157=Bright Linen Spellthread;240160=Imbued Bright Linen Backpack;240159=Bright Linen Reagent Satchel;240158=Arcanoweave Reagent Rucksack;240161=Sunfire Silk Backpack;239657=Sunfire Bracers;239658=Sunfire Cloak;239659=Sunfire Treads;239660=Arcanoweave Bracers;239661=Arcanoweave Cloak;239662=Arcanoweave Treads;239663=Sunfire Sash;239664=Arcanoweave Cord;239677=Thalassian Competitor's Cloth Bands;239678=Thalassian Competitor's Cloth Cloak;239679=Thalassian Competitor's Cloth Gloves;239680=Thalassian Competitor's Cloth Hood;239681=Thalassian Competitor's Cloth Leggings;239682=Thalassian Competitor's Cloth Sash;239683=Thalassian Competitor's Cloth Shoulderpads;239684=Thalassian Competitor's Cloth Treads;239685=Thalassian Competitor's Cloth Tunic;262599=Silvermoon Curtains;262352=Lush Telogrus Carpet;262591=Luxurious Silvermoon Lounge Cushion;262592=Plush Silvermoon Bed;262593=Chic Silvermoon Pillow;262611=Voidstrider Saddlebag;=Multicraft;=Knowledge;=Quality;=Sparks;=Artisan Tailor's Moxie;=Concentration;=Skill;=Resourcefulness;=Ingenuity;267052=Thalassian Alchemy Coveralls;267054=Thalassian Chef's Chapeau;267056=Thalassian Enchanter's Bonnet;267060=Thalassian Herbalist's Cowl;267062=Thalassian Tailor's Threads;267444=Smuggler's Cloak;267445=Silvermoon Agent's Drape;267446=Scout's Cape;267447=Farstrider's Embroidered Cover;267448=Blood-Tempered Cape;267449=Spellbreaker's Shroud;270898+270899=Snakeskin Lining;279350=Twilight's Blade Bedroll;279353=Tortollan Slingsack;282184=Spidery Witch Hat"},
+  }
+  local ENGLISH = {[164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy", [185] = "Cooking", [197] = "Tailoring",
+    [202] = "Engineering", [333] = "Enchanting", [755] = "Jewelcrafting", [773] = "Inscription"}
+  local function call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b, c = pcall(fn, ...)
+    if ok then return plain(a), plain(b), plain(c) end
+  end
+  local function profName(base)
+    local n = call(C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName, base)
+    return type(n) == "string" and n ~= "" and n or ENGLISH[base] or "a profession"
+  end
+  local function say(t) print("|cffd6bb78Navigator|r " .. t) end
+
+  -- Built the first time it's needed.
+  local byID, byName
+  local function build()
+    if byID then return end
+    byID, byName = {}, {}
+    for _, g in ipairs(RECIPES) do
+      for ids, name in g[3]:gmatch("([%d%+]*)=([^;]+)") do
+        local r = {line = g[1], base = g[2], name = name}
+        for id in ids:gmatch("%d+") do byID[tonumber(id)] = byID[tonumber(id)] or r end
+        byName[name:lower()] = byName[name:lower()] or r
+      end
+    end
+    RECIPES = nil
+  end
+  function GHN:CraftFor(itemID) build(); return byID[itemID] end
+
+  -- Which of your characters could make it: can, maybe (never looked at the
+  -- recipes) and lacks (has the profession, not this recipe).
+  local function makers(r)
+    local can, maybe, lacks, seen = {}, {}, {}, {}
+    local me = (call(UnitName, "player") or "?") .. "-" .. (call(GetRealmName) or "?")
+    local db = GHN.db or {}
+    local function put(list, key) seen[key] = true; if key == me then table.insert(list, 1, key) else list[#list + 1] = key end end
+    local pname = profName(r.base)
+    for key, profs in pairs(type(db.professions) == "table" and db.professions or {}) do
+      for name, p in pairs(profs) do
+        if not seen[key] and (name == pname or name == ENGLISH[r.base]) then
+          if p.childID == r.line then
+            local known = true
+            for _, m in ipairs(p.missing or {}) do if m.name == r.name then known = false end end
+            put(known and can or lacks, key)
+          else
+            put(maybe, key)
+          end
+        end
+      end
+    end
+    for key, c in pairs(type(db.profWeekly) == "table" and db.profWeekly or {}) do
+      for _, l in ipairs(c.lines or {}) do if l.base == r.base and not seen[key] then put(maybe, key) end end
+    end
+    return can, maybe, lacks, me
+  end
+  local function names(list, me)
+    local t = {}
+    for i, k in ipairs(list) do t[i] = k == me and "you" or (k:match("^([^%-]+)") or k) end
+    return table.concat(t, ", ")
+  end
+  -- "Inscription makes it. You can make it!" and whether it's worth a shout.
+  local function answer(r)
+    local can, maybe, lacks, me = makers(r)
+    local p = profName(r.base)
+    if #can > 0 then
+      local who = names(can, me)
+      return GREEN .. (who:gsub("^you", "You")) .. " can make it|r (" .. p .. ").", true
+    elseif #maybe > 0 then
+      return "Made by " .. p .. ". " .. ORANGE .. (names(maybe, me):gsub("^you", "You")) .. (maybe[1] == me and #maybe == 1 and " have" or " has") ..
+        " that profession|r, but I haven't seen the recipes. Open the profession window once.", true
+    elseif #lacks > 0 then
+      return "Made by " .. p .. ". " .. (names(lacks, me):gsub("^you", "You")) .. (lacks[1] == me and #lacks == 1 and " have" or " has") .. " that profession, but not this recipe.", false
+    end
+    return "Made by " .. p .. ". None of your characters has that profession, that I've seen.", false
+  end
+  GHN.CraftAnswer = function(_, r) return answer(r) end
+
+  local WANT = {"%f[%w]lf%f[%W]", "%f[%w]lfc%f[%W]", "%f[%w]iso%f[%W]", "%f[%w]wtb%f[%W]", "looking for", "%f[%w]need%f[%W]", "%f[%w]needs%f[%W]",
+    "anyone craft", "anyone make", "anyone who can", "anyone able", "someone craft", "someone make", "who can craft", "who can make", "any crafter"}
+  local SELL = {"%f[%w]wts%f[%W]", "%f[%w]lfw%f[%W]", "selling", "lf work", "looking for work", "lf orders", "lf crafting orders", "looking for orders",
+    "i can craft", "i can make", "crafting for", "free craft", "crafting all", "all crafts", "can craft all", "send me", "send orders", "orders to me", "need anything", "need something"}
+  local function any(text, list) for _, p in ipairs(list) do if text:find(p) then return true end end end
+
+  -- What a chat line is asking for: a list of {r, link}.
+  local function wantedIn(msg)
+    local bare = msg:gsub("|H.-|h.-|h", " "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", ""):gsub("|A.-|a", ""):gsub("|T.-|t", "")
+    local low = " " .. bare:lower() .. " "
+    if not any(low, WANT) or any(low, SELL) then return {} end
+    build()
+    local out, seen = {}, {}
+    local function add(r, link) if r and not seen[r.name] then seen[r.name] = true; out[#out + 1] = {r = r, link = link or r.name} end end
+    for whole, kind, id in msg:gmatch("(|H(%a+):(%d+)[^|]*|h.-|h)") do
+      id = tonumber(id)
+      if kind == "item" then add(byID[id], whole)
+      elseif kind == "enchant" or kind == "spell" then
+        local name = whole:match("|h%[(.-)%]|h")
+        name = name and name:gsub("^[^:]+: ", ""):gsub("%s*|A.*$", "")
+        local r = name and byName[name:lower()]
+        if not r then
+          local line, _, base = call(C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillLineForRecipe, id)
+          if line and base and ENGLISH[base] then r = {line = line, base = base, name = name or "?"} end
+        end
+        add(r, whole)
+      end
+    end
+    if #out == 0 then -- typed by hand; the longest name wins
+      local best
+      for name, r in pairs(byName) do
+        if #name >= 8 and (not best or #name > #best.name) and low:find(name, 1, true) then best = r end
+      end
+      add(best)
+    end
+    return #out <= 4 and out or {} -- a long list of links is an advert
+  end
+  GHN.WantedInChat = function(_, msg) return wantedIn(msg) end
+
+  local function nameLink(who) return "|Hplayer:" .. who .. "|h[" .. (who:match("^([^%-]+)") or who) .. "]|h" end
+  local function heard(msg, who, guild)
+    msg, who = plain(msg), plain(who)
+    if type(msg) ~= "string" or type(who) ~= "string" or who == "" then return end
+    if not GHN.db or not GHN:AlertOption("wantedChat") then return end
+    local short = who:match("^([^%-]+)")
+    if short == call(UnitName, "player") then return end
+    local list = wantedIn(msg)
+    if #list == 0 then return end
+    local db = GHN.db
+    if type(db.wanted) ~= "table" then db.wanted = {} end
+    for _, w in ipairs(list) do
+      local again
+      for i = #db.wanted, 1, -1 do
+        local o = db.wanted[i]
+        if o.who == who and o.name == w.r.name then again = time() - o.at < 900 and o.at or nil; table.remove(db.wanted, i) end
+      end
+      -- Asked again within 15 minutes: keep the first time, don't repeat it.
+      table.insert(db.wanted, 1, {who = who, name = w.r.name, line = w.r.line, base = w.r.base, link = w.link, at = again or time(), guild = guild or nil})
+      if not again then
+        local text, shout = answer(w.r)
+        if shout then
+          say(nameLink(who) .. " wants " .. w.link .. ". " .. text)
+          if GHN:AlertOption("alertSound") and PlaySound and SOUNDKIT and SOUNDKIT.TELL_MESSAGE then pcall(PlaySound, SOUNDKIT.TELL_MESSAGE) end
+        end
+      end
+    end
+    while #db.wanted > 30 do table.remove(db.wanted) end
+  end
+  GHN.HeardInChat = function(_, ...) heard(...) end
+
+  SLASH_GHNWANTED1 = "/ghwanted"
+  SlashCmdList.GHNWANTED = function()
+    local shown = 0
+    for _, o in ipairs(GHN.db and GHN.db.wanted or {}) do
+      local mins = math.floor((time() - (o.at or 0)) / 60)
+      if mins <= 120 and shown < 12 then
+        if shown == 0 then say("Asked for in chat, newest first. Click a name to whisper:") end
+        shown = shown + 1
+        print("   " .. nameLink(o.who) .. " wants " .. (o.link or o.name) .. GREY .. "  " .. (mins < 1 and "just now" or mins .. " min ago") .. "|r  " .. (answer(o)))
+      end
+    end
+    if shown == 0 then say("Nobody has asked for anything crafted in the last two hours, that I've seen.") end
+  end
+
+  -- Point at anything craftable, or click it in chat: who makes it.
+  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+      if not GHN.db or not tooltip or not tooltip.AddLine or not GHN:AlertOption("wantedChat") then return end
+      local id = type(data) == "table" and plain(data.id)
+      if type(id) ~= "number" then return end
+      build()
+      local r = byID[id]
+      if not r then return end
+      local can, maybe, lacks, me = makers(r)
+      local who = #can > 0 and GREEN .. (names(can, me):gsub("^you", "You")) .. " can make it|r"
+        or #maybe > 0 and ORANGE .. (names(maybe, me):gsub("^you", "You")) .. " might|r"
+        or #lacks > 0 and GREY .. (names(lacks, me):gsub("^you", "You")) .. (lacks[1] == me and #lacks == 1 and " don't" or " doesn't") .. " have the recipe|r"
+        or GREY .. "none of yours|r"
+      tooltip:AddLine("Made by " .. profName(r.base) .. ": " .. who, 1, .82, .4)
+    end)
+  end
+
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({"CHAT_MSG_CHANNEL", "CHAT_MSG_GUILD", "CHAT_MSG_SAY", "CHAT_MSG_YELL"}) do pcall(ev.RegisterEvent, ev, e) end
+  ev:SetScript("OnEvent", function(_, e, msg, who) GHN:Safe("Wanted in chat", function() heard(msg, who, e == "CHAT_MSG_GUILD") end) end)
+end

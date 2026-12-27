@@ -1,3 +1,10 @@
+# Gear Hunter Navigator v0.8.2
+
+- Wanted in chat: when someone in trade or guild chat is looking for something one of your characters can make, you get a line with who's asking, which profession makes it, and which character can. Click the name to whisper.
+- /ghwanted lists the last ones, so you can still find them after a reload or on another character.
+- Item tooltips say which profession makes the item and which of your characters can. It covers every Midnight recipe and older gear and decor.
+- Open each character's profession window once, so Navigator knows which recipes they have. Turn it off in /ghsettings.
+
 # Gear Hunter Navigator v0.8.1
 
 - Hey, open this: bags, chests and caches sitting in your bags glow until you open them. You get a line in chat when you pick one up, and a reminder after you log in. Locked boxes aren't marked, because they need a key or a lockpick first.
