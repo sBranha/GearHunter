@@ -2382,6 +2382,21 @@ do
       GHN:Safe("One big bag", function() dressBag(); if W then W.paintScene(); searchRow(); layout() end end)
     end)
     bagFrame:HookScript("OnHide", function() if tucked then tuck(tucked, false) end end)
+    -- With separate bags, a small bag on the backpack's title bar brings the
+    -- one big bag back (the game hides that choice in a menu).
+    local home = ContainerFrame1
+    if home and home.HookScript and SetCVar then
+      local back = CreateFrame("Button", nil, home)
+      back:SetSize(20, 20); back:SetPoint("TOPRIGHT", home, "TOPRIGHT", -26, -1); back:SetFrameLevel(home:GetFrameLevel() + 520)
+      back:SetNormalTexture("Interface\\Buttons\\Button-Backpack-Up")
+      back:SetScript("OnClick", function() SetCVar("combinedBags", 1) end)
+      back:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText("One big Gear Hunter bag", 1, .79, .36)
+        GameTooltip:AddLine("Click to put all your bags back in one.", 1, 1, 1); GameTooltip:Show()
+      end)
+      back:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      home:HookScript("OnShow", function() back:SetShown(on() and home.GetBagID and home:GetBagID() == 0) end)
+    end
     local bev = CreateFrame("Frame")
     for _, e in ipairs({"BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
     bev:SetScript("OnEvent", function() dirty = true; C_Timer.After(1.2, function() dirty = true end) end)
