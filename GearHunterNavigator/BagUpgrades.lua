@@ -2957,15 +2957,18 @@ do
           put()
           if not ARRANGING then return end
           note:SetPoint("BOTTOM", f, "TOP", 0, 2)
-          f:SetMovable(true); f:EnableMouse(true); f:EnableMouseWheel(true); f:RegisterForDrag("LeftButton")
-          f:SetScript("OnDragStart", function(self) self.dragged = true; self:StartMoving() end)
-          f:SetScript("OnDragStop", function(self)
-            self.dragged = nil; self:StopMovingOrSizing(); self:SetUserPlaced(false)
-            local x, y, ax, ay = self:GetLeft(), self:GetBottom(), a:GetLeft(), corner == "TOPLEFT" and a:GetTop() or a:GetBottom()
+          f:SetMovable(true)
+          local g = f -- what you grab: for the name, which lies behind the window, a clear sheet in front of it
+          if key == "nameSpot" then g = CreateFrame("Frame", nil, a); g:SetAllPoints(f); g:SetFrameLevel(a:GetFrameLevel() + 429) end
+          g:EnableMouse(true); g:EnableMouseWheel(true); g:RegisterForDrag("LeftButton")
+          g:SetScript("OnDragStart", function() f.dragged = true; f:StartMoving() end)
+          g:SetScript("OnDragStop", function()
+            f.dragged = nil; f:StopMovingOrSizing(); f:SetUserPlaced(false)
+            local x, y, ax, ay = f:GetLeft(), f:GetBottom(), a:GetLeft(), corner == "TOPLEFT" and a:GetTop() or a:GetBottom()
             if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
             put()
           end)
-          f:SetScript("OnMouseWheel", function(_, d)
+          g:SetScript("OnMouseWheel", function(_, d)
             if IsShiftKeyDown() then q.turn = ((q.turn or 0) + d * 5 + 180) % 360 - 180
             else q.size = math.max(.3, math.min(2, q.size + d * .05)) end
             put()
@@ -2978,6 +2981,8 @@ do
         if a.Emblem and first then
           a.Emblem:SetFrameLevel(a:GetFrameLevel() + 6)
           for _, x in ipairs({a.Emblem:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
+          -- Room below the window for your character and the name behind it.
+          if a:GetFrameLevel() < 25 then a:SetFrameLevel(25) end
           local shield = CreateFrame("Frame", nil, a.Emblem)
           shield:SetFrameLevel(a:GetFrameLevel() + 430)
           local cloth = shield:CreateTexture(nil, "BACKGROUND"); cloth:SetAllPoints(); cloth:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); cloth:SetTexCoord(.5, 1, 0, 1)
@@ -2994,8 +2999,7 @@ do
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
             -- Behind the window: it covers whatever part of him overlaps it.
-            if a:GetFrameLevel() < 4 then a:SetFrameLevel(4) end
-            me:SetFrameLevel(a:GetFrameLevel() - 2)
+            me:SetFrameLevel(a:GetFrameLevel() - 22)
             -- Only the part of him outside the window takes clicks, so the
             -- slots behind his shoulder always work.
             stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q)
@@ -3061,7 +3065,7 @@ do
             if odd or not t:SetFont(FANCY, size, line) then t:SetFont(PLAIN, size, line) end
             t:SetText(words)
           end
-          local top = CreateFrame("Frame", nil, a); top:SetFrameLevel(a:GetFrameLevel() + 430)
+          local top = CreateFrame("Frame", nil, a); top:SetFrameLevel(a:GetFrameLevel() - 20) -- behind the window
           local under = top:CreateFontString(nil, "ARTWORK"); under:SetPoint("CENTER")
           under:SetTextColor(.62, .34, .05); under:SetShadowColor(0, 0, 0, 1); under:SetShadowOffset(2, -2)
           local base = 42
