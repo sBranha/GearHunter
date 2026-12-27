@@ -2912,19 +2912,17 @@ do
         local title = a.TitleText or (a.TitleContainer and a.TitleContainer.TitleText)
         if not title then title = a:CreateFontString(nil, "OVERLAY", "GameFontNormal"); title:SetPoint("TOP", 0, -5) end
         local guild = plain((call(GetGuildInfo, "player")))
-        title:SetText("Guild Bank"); title:SetTextColor(1, .79, .36)
-        -- Above it, your guild's tabard and name.
-        local sign = CreateFrame("Frame", nil, a)
-        sign:SetPoint("BOTTOM", a, "TOP", 0, 19); sign:SetHeight(74); sign:SetFrameLevel(a:GetFrameLevel() + 3)
-        fill(sign, NAVY, TRIM, 2); GW.glow(sign, 26, .7)
-        local big = sign:CreateFontString(nil, "OVERLAY"); big:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 26, "OUTLINE"); big:SetTextColor(1, .82, .34)
-        big:SetText(guild or "Guild Bank")
+        title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
+        title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
+        -- Your guild's tabard, in the middle above its name.
         local first = GuildBankEmblemBackgroundUL
         if a.Emblem and first then
+          local sign = CreateFrame("Frame", nil, a)
+          sign:SetPoint("BOTTOM", a, "TOP", 0, 21); sign:SetSize(96, 72); sign:SetFrameLevel(a:GetFrameLevel() + 3)
+          fill(sign, NAVY, TRIM, 2); GW.glow(sign, 26, .7)
           a.Emblem:SetFrameLevel(sign:GetFrameLevel() + 3)
-          first:ClearAllPoints(); first:SetPoint("TOPLEFT", sign, "TOPLEFT", 12, -7)
-          big:SetPoint("LEFT", sign, "LEFT", 108, 0); sign:SetWidth(108 + big:GetStringWidth() + 20)
-        else big:SetPoint("CENTER"); sign:SetWidth(big:GetStringWidth() + 40) end
+          first:ClearAllPoints(); first:SetPoint("TOPLEFT", sign, "TOPLEFT", 8, -6)
+        end
         a:SetClampRectInsets(0, 0, 95, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
