@@ -3110,11 +3110,10 @@ do
             for n, x in ipairs(strips) do
               letter(x.t, size, "")
               x.f:ClearAllPoints()
-              x.f:SetPoint("LEFT", top); x.f:SetPoint("RIGHT", top)
               local y = (STRIPS / 2 - n + .5) * tall
               local first, last = n == 1, n == STRIPS
-              x.f:SetPoint("TOP", top, "CENTER", 0, first and all or y + tall / 2)
-              x.f:SetPoint("BOTTOM", top, "CENTER", 0, last and -all or y - tall / 2)
+              x.f:SetPoint("TOPLEFT", top, "LEFT", 0, first and all or y + tall / 2)
+              x.f:SetPoint("BOTTOMRIGHT", top, "RIGHT", 0, last and -all or y - tall / 2)
             end
           end)
         end
@@ -3131,7 +3130,7 @@ do
         if X then
           local w, h = X:GetSize()
           X:SetFrameLevel(a:GetFrameLevel() + 440)
-          stand(X, "closeSpot", {x = 764, y = 23, size = 1}, "TOPLEFT", w, h)
+          stand(X, "closeSpot", {x = 761, y = 106, size = 1}, "TOPLEFT", w, h)
         end
         a:SetClampRectInsets(-310, 0, 124, 0)
         for n = 1, 7 do
