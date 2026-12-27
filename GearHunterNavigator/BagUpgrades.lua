@@ -2937,6 +2937,35 @@ do
         local guild = plain((call(GetGuildInfo, "player")))
         title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
         title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
+        -- TEMPORARY, until the spots are picked: drag to move, wheel to resize.
+        -- The numbers go in the "spot" tables below. Then ARRANGING = false.
+        local ARRANGING = true
+        local function stand(f, key, spot, corner, w, h, after)
+          local q = spot
+          if ARRANGING then
+            GHN.db[key] = GHN.db[key] or {x = spot.x, y = spot.y, size = spot.size}
+            q = GHN.db[key]
+          else GHN.db[key] = nil end
+          local note = ARRANGING and f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+          local function put()
+            f:SetSize(w * q.size, h * q.size)
+            f:ClearAllPoints(); f:SetPoint("BOTTOMLEFT", a, corner, q.x, q.y)
+            if note then note:SetText(("%d, %d, %.2f"):format(q.x, q.y, q.size)) end
+            if after then after(q) end
+          end
+          put()
+          if not ARRANGING then return end
+          note:SetPoint("BOTTOM", f, "TOP", 0, 2)
+          f:SetMovable(true); f:EnableMouse(true); f:EnableMouseWheel(true); f:RegisterForDrag("LeftButton")
+          f:SetScript("OnDragStart", function(self) self.dragged = true; self:StartMoving() end)
+          f:SetScript("OnDragStop", function(self)
+            self.dragged = nil; self:StopMovingOrSizing(); self:SetUserPlaced(false)
+            local x, y, ax, ay = self:GetLeft(), self:GetBottom(), a:GetLeft(), corner == "TOPLEFT" and a:GetTop() or a:GetBottom()
+            if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
+            put()
+          end)
+          f:SetScript("OnMouseWheel", function(_, d) q.size = math.max(.3, math.min(2, q.size + d * .05)); put() end)
+        end
         -- In the middle, your guild's own color and emblem in a shield, with
         -- its name to the right. Standing to the left of the window, your own
         -- character in the guild's tabard.
@@ -2952,8 +2981,12 @@ do
           if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
-            me:SetFrameLevel(a:GetFrameLevel() + 420); GHN.db.tabardSpot = nil
-            me:SetSize(378, 588); me:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", -254, -111)
+            me:SetFrameLevel(a:GetFrameLevel() + 420)
+            -- Only the part of him outside the window takes clicks, so the
+            -- slots behind his shoulder always work.
+            stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q)
+              me:SetHitRectInsets(43 * q.size, math.max(43 * q.size, 270 * q.size + q.x + 4), 14 * q.size, 78 * q.size)
+            end)
             -- A surprise every time: one of these when the bank opens, another on
             -- every click on them, never the same one twice running.
             local POSES = {{"Wave", 67}, {"Cheer", 68}, {"Flex", 82}, {"Salute", 113}, {"Point", 84}, {"Clap", 80}, {"Roar", 74},
@@ -2968,10 +3001,8 @@ do
               self.rest, self.going = nil, 0
               pcall(self.SetAnimation, self, self.now[2])
             end
-            -- He overlaps the window, so only the part of him outside it takes
-            -- clicks: the slots behind his shoulder still work.
-            me:EnableMouse(true); me:SetHitRectInsets(60, 128, 20, 110)
-            me:SetScript("OnMouseUp", function(self) self:Act(true) end)
+            me:EnableMouse(true)
+            me:SetScript("OnMouseUp", function(self) if not self.dragged then self:Act(true) end end)
             local function done(self)
               self.rest = true; pcall(self.SetAnimation, self, 0)
             end
@@ -3015,9 +3046,10 @@ do
         -- Far left, the crest from gearhunter.net (kept under an old art name:
         -- the game only finds new files after a full restart).
         local crest = CreateFrame("Frame", nil, a)
-        crest:SetSize(84, 84); crest:SetPoint("BOTTOMLEFT", a, "TOPLEFT", 4, 12); crest:SetFrameLevel(a:GetFrameLevel() + 410)
+        crest:SetFrameLevel(a:GetFrameLevel() + 430)
+        stand(crest, "crestSpot", {x = 4, y = 12, size = 1}, "TOPLEFT", 84, 84)
         local c = crest:CreateTexture(nil, "ARTWORK"); c:SetAllPoints(); c:SetTexture(ART .. "MidnightEdgeAura.tga")
-        a:SetClampRectInsets(-200, 0, 124, 0)
+        a:SetClampRectInsets(-310, 0, 124, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
