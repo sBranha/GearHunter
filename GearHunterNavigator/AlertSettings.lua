@@ -28,7 +28,7 @@ local OPTIONS = {
   {key = "wantedChat", label = "Tell me when someone in chat wants something made", tip = "Watches trade and guild chat for people looking for a crafted item, and says which of your characters can make it. Item tooltips show which profession makes it. /ghwanted lists the last ones.", default = true},
   {head = "Your bags"},
   {key = "bagLook", label = "One big Gear Hunter bag", tip = "Sorts the Combined Backpack into gear, crafting, junk and more, with the Gear Hunter look. Drag the top to move it and the corner to resize it. Type /reload after you change this.", default = true},
-  {key = "bankLook", label = "Gear Hunter look on the bank", tip = "The frame, the glow and the scenes on your bank and Warband bank. Drag the top to move it and the corner to resize it. Type /reload after you change this.", default = true},
+  {key = "bankLook", label = "Gear Hunter look on the bank", tip = "The frame, the glow and the scenes on your bank, Warband bank and guild bank. Drag the top to move it and the corner to resize it. Type /reload after you change this.", default = true},
   {key = "bankExpansion", label = "Show my bank by expansion", tip = "A list under the bank window: how much you have from each expansion, and a button to take it all out.", default = true},
   {key = "openMark", label = "Remind me to open or use things", tip = "A glow on bags and chests to open, and on profession knowledge, pets, toys and recipes you could use. You get a line in chat too.", default = true},
   {key = "junkMark", label = "Put a coin on junk in my bags", tip = "Marks gray items and white armor and weapons and adds a Sell button to vendors. Skips upgrades, gear sets and looks you haven't collected.", default = true},

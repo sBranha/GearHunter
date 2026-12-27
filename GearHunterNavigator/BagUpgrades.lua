@@ -2807,12 +2807,12 @@ do
     -- The bank window itself, in the same clothes. Only paint, and the tabs
     -- down the side move out past the frame.
     local BW, pages = nil, {}
-    local function press(b, dark) -- a button in our colors
+    local function press(b, dark, win, list) -- a button in our colors
       if not b or done[b] then return end
       done[b] = true
       for _, k in ipairs({"Left", "Middle", "Center", "Right", "LeftActive", "MiddleActive", "RightActive"}) do hide(b[k]) end
       local bg = fill(b, dark and DARK or BLUE, TRIM, 1, 0, dark and 0 or -1, 0, dark and 0 or 1)
-      if dark then pages[b] = {bg = bg, halo = BW.glow(b, 20, .8)}
+      if dark then (list or pages)[b] = {bg = bg, halo = (win or BW).glow(b, 20, .8)}
       else
         b:HookScript("OnEnter", function() bg:SetColorTexture(.075, .38, .65, 1) end)
         b:HookScript("OnLeave", function() bg:SetColorTexture(unpack(BLUE)) end)
@@ -2895,6 +2895,87 @@ do
       end
       BW.paintScene(); BW.place(); sideTabs()
     end
+
+    -- The guild bank is a window of its own, with its own art.
+    local GW, gpages = nil, {}
+    local function dressGuild()
+      local a = GuildBankFrame
+      if not a or not GHN.db or not GHN:AlertOption("bankLook") then return end
+      if not GW then
+        for _, x in ipairs({a:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
+        hide(a.NineSlice); hide(a.Emblem)
+        fill(a, NAVY, TRIM, 2)
+        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34,
+          tall = function() return a:GetHeight() + 58 end,
+          home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
+        a:SetScale(tonumber(GHN.db.guildBankScale) or 1)
+        local title = a.TitleText or (a.TitleContainer and a.TitleContainer.TitleText)
+        if not title then title = a:CreateFontString(nil, "OVERLAY", "GameFontNormal"); title:SetPoint("TOP", 0, -5) end
+        local guild = plain((call(GetGuildInfo, "player")))
+        title:SetText(guild and (guild .. " Guild Bank") or "Guild Bank"); title:SetTextColor(1, .79, .36)
+        for n = 1, 7 do
+          local col = a["Column" .. n]
+          if col then
+            hide(col.Background)
+            for i = 1, 14 do
+              local b = col["Button" .. i]
+              if b then
+                local t = b:CreateTexture(nil, "BACKGROUND", nil, -8); t:SetAllPoints()
+                if t.SetAtlas then t:SetAtlas("bags-item-slot64") end
+              end
+            end
+          end
+        end
+        -- Words need something dark behind them.
+        for _, q in ipairs({{a.Log, a.Log and a.Log.MessageFrame}, {a.Info, a.Info and a.Info.ScrollFrame}}) do
+          if q[1] and q[2] then
+            local t = q[1]:CreateTexture(nil, "BACKGROUND", nil, -8)
+            t:SetPoint("TOPLEFT", q[2], "TOPLEFT", -8, 8); t:SetPoint("BOTTOMRIGHT", q[2], "BOTTOMRIGHT", 8, -8); t:SetColorTexture(.012, .026, .045, .78)
+          end
+        end
+        local box = GuildItemSearchBox
+        if box then hide(box.Left); hide(box.Middle); hide(box.Right); fill(box, {.01, .02, .035, 1}, STEEL, 1, -5, 0, 0, 0) end
+        for n = 1, 4 do press(_G["GuildBankFrameTab" .. n], true, GW, gpages) end
+        press(a.DepositButton, nil, GW); press(a.WithdrawButton, nil, GW)
+        press(a.BuyInfo and a.BuyInfo.PurchaseButton, nil, GW); press(GuildBankInfoSaveButton, nil, GW)
+        for n = 1, 8 do
+          local tab = _G["GuildBankTab" .. n]
+          if tab then
+            for _, x in ipairs({tab:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
+            local b = tab.Button
+            if b then
+              hide(b.NormalTexture)
+              fill(b, DARK, TRIM, 1, -2, 2, 2, -2)
+              local t = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal"); t:SetPoint("BOTTOMRIGHT", -2, 2); t:SetText(n); t:SetTextColor(1, .82, .34)
+            end
+          end
+        end
+        if GuildBankPopupFrame then
+          GuildBankPopupFrame:HookScript("OnShow", function(self) self:ClearAllPoints(); self:SetPoint("TOPLEFT", a, "TOPRIGHT", 68, 5) end)
+        end
+        local t, watch = 0, CreateFrame("Frame", nil, a)
+        watch:SetScript("OnUpdate", function(_, dt)
+          t = t + (dt or 0)
+          if t < .15 then return end
+          t = 0
+          for tab, q in pairs(gpages) do
+            local on = tab.LeftActive and tab.LeftActive:IsShown()
+            q.bg:SetColorTexture(unpack(on and BLUE or DARK)); q.halo:SetShown(on == true)
+          end
+        end)
+        a:HookScript("OnShow", function() C_Timer.After(0, function() GHN:Safe("Guild bank look", dressGuild) end) end)
+      end
+      if GuildBankFrameTab1 then GuildBankFrameTab1:ClearAllPoints(); GuildBankFrameTab1:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 14, -20) end
+      if GuildBankTab1 then GuildBankTab1:ClearAllPoints(); GuildBankTab1:SetPoint("TOPLEFT", a, "TOPRIGHT", 22, -17) end
+      GW.paintScene(); GW.place()
+    end
+    local gev = CreateFrame("Frame")
+    pcall(gev.RegisterEvent, gev, "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"); pcall(gev.RegisterEvent, gev, "ADDON_LOADED")
+    gev:SetScript("OnEvent", function(_, e, x)
+      if e == "ADDON_LOADED" and x ~= "Blizzard_GuildBankUI" then return end
+      if GW or (e ~= "ADDON_LOADED" and not (GuildBankFrame and GuildBankFrame:IsShown())) then return end
+      C_Timer.After(0, function() if not GW then GHN:Safe("Guild bank look", dressGuild) end end)
+    end)
 
     local bev = CreateFrame("Frame")
     for _, e in ipairs({"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BAG_UPDATE_DELAYED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "PLAYERBANKSLOTS_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
@@ -3022,6 +3103,11 @@ do
       if c then c:ClearAllPoints(); c:SetPoint("BOTTOM", map, "BOTTOM", 0, 5) end
       layout()
     end
+    local function redraw() -- the ground stays black until the zoom changes
+      local z = map:GetZoom() or 0
+      map:SetZoom(z > 0 and z - 1 or z + 1)
+      C_Timer.After(.1, function() map:SetZoom(z) end)
+    end
     local function square()
       map:SetMaskTexture("Interface\\Buttons\\WHITE8X8")
       for _, k in ipairs({"SetArchBlobRingScalar", "SetQuestBlobRingScalar", "SetTaskBlobRingScalar"}) do if map[k] then pcall(map[k], map, 0) end end
@@ -3146,7 +3232,7 @@ do
         if name == "Blizzard_HybridMinimap" and built then GHN:Safe("Minimap", square) end
         return
       end
-      C_Timer.After(1, function() GHN:Safe("Minimap", function() build(); if built then square(); place(); loose(); arrangeGrip() end end) end)
+      C_Timer.After(1, function() GHN:Safe("Minimap", function() build(); if built then square(); place(); loose(); arrangeGrip(); redraw() end end) end)
     end)
   end
 end
