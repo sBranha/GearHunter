@@ -37,7 +37,7 @@ local function scanOpenProfession()
     name = plain(base.professionName) or plain(child.professionName) or "Profession",
     expansion = plain(child.expansionName) or plain(child.professionName),
     skill = plain(child.skillLevel), maxSkill = plain(child.maxSkillLevel),
-    childID = childID, scanned = time(), missing = {}, known = 0, total = 0,
+    childID = childID, scanned = time(), missing = {}, knows = {}, known = 0, total = 0,
   }
   -- Knowledge points waiting to be spent.
   if C_ProfSpecs and C_ProfSpecs.GetCurrencyInfoForSkillLine then
@@ -59,6 +59,14 @@ local function scanOpenProfession()
       local okL, line = pcall(C_TradeSkillUI.GetTradeSkillLineForRecipe, recipeID)
       if okL and line == childID then
         rec.total = rec.total + 1
+        -- For the leveling plan: when it stops giving points, and whether the
+        -- first one is still to be made (1) or already done (0).
+        local gray = plain(info.maxTrivialLevel)
+        if gray and gray > 0 and GHN.db then
+          GHN.db.skillGray = type(GHN.db.skillGray) == "table" and GHN.db.skillGray or {}
+          GHN.db.skillGray[recipeID] = gray
+        end
+        if info.learned then rec.knows[recipeID] = plain(info.firstCraft) and 1 or 0 end
         if info.learned then
           rec.known = rec.known + 1
         else
@@ -72,6 +80,7 @@ local function scanOpenProfession()
   table.sort(rec.missing, function(a, b) return a.name < b.name end)
   store()[rec.name] = rec
   if GHN.RefreshProfessions then pcall(GHN.RefreshProfessions, GHN) end
+  if GHN.RefreshLevel then pcall(GHN.RefreshLevel, GHN) end
 end
 
 -- Window ---------------------------------------------------------------------
@@ -102,6 +111,9 @@ local function makeWindow()
   end
   win.tabMine = tab("This character", 14, false)
   win.tabAll = tab("All characters", 150, true)
+  local lv = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+  lv:SetSize(150, 22); lv:SetPoint("TOPLEFT", 334, -38); lv:SetText("Level a profession")
+  lv:SetScript("OnClick", function() win:Hide(); GHN:ToggleLevel() end)
   win.scroll:SetPoint("TOPLEFT", 14, -68); win.scroll:SetPoint("BOTTOMRIGHT", -32, 12)
   win.body = CreateFrame("Frame", nil, win.scroll)
   win.body:SetSize(470, 10)
@@ -705,4 +717,381 @@ do
   local ev = CreateFrame("Frame")
   for _, e in ipairs({"CHAT_MSG_CHANNEL", "CHAT_MSG_GUILD", "CHAT_MSG_SAY", "CHAT_MSG_YELL"}) do pcall(ev.RegisterEvent, ev, e) end
   ev:SetScript("OnEvent", function(_, e, msg, who) GHN:Safe("Wanted in chat", function() heard(msg, who, e == "CHAT_MSG_GUILD") end) end)
+end
+
+-- ===================================================== level a profession ==
+-- The cheapest way from the skill you have (or from 1) to 100: what to make,
+-- how many, and what to buy, from the prices saved at the auction house.
+-- /ghlevel, or Level a Profession on the auction house window.
+do
+  -- Recipes you're taught along the way: recipe:skill, by Midnight skill line.
+  local LEARN = {
+    [2906] = "1230854:5 1230855:10 1230866:1 1230868:15 1230886:5 1230887:5 1233129:1 1233130:1",
+    [2907] = "1229606:20 1229607:20 1229608:10 1229609:10 1229610:10 1229611:25 1229612:25 1229613:25 1229614:20 1229615:25 1229616:35 1229617:40 1229618:25 1229619:20 1229620:20 1229621:30 1229622:30 1229623:20 1229624:35 1229625:25 1229626:25 1229627:20 1229628:10 1229629:5 1230759:40 1230760:45 1230761:1 1230762:15 1230763:25 1230764:5",
+    [2908] = "1226166:25 1226168:85 1226169:85 1226170:65 1226171:65 1226172:65 1226173:65 1226174:65 1226175:85 1226176:45 1226177:45 1226178:45 1226179:45 1226180:45 1226181:45 1226182:45 1226183:45 1226184:45 1226185:45 1226186:45 1226187:25 1226188:25 1226189:25 1226190:25 1226191:25 1226192:25 1226193:25 1226194:25 1226195:25 1226196:25 1226197:25 1226198:10 1226199:1 1226200:1 1226201:1 1226202:1 1226203:1 1226204:1 1257796:85 1259654:65 1295534:85",
+    [2909] = "1236055:35 1236058:45 1236061:30 1236066:55 1236067:20 1236070:50 1236073:25 1236075:10 1236080:55 1236083:15 1236086:1 1236087:5 1236090:50 1236097:40 1236098:25 1236461:5 1236463:45 1236465:20 1236466:10 1236467:50 1236468:50 1236469:40 1236470:15 1236471:35 1236472:40 1236473:55 1236474:55 1236475:5 1236476:25 1236477:15 1236478:45 1236479:20 1236480:45 1236481:10 1236482:25 1236483:30 1236484:30 1236485:35 1236486:1 1236489:40 1236491:20 1236594:10 1246904:80 1246905:80",
+    [2910] = "1229755:1 1229853:25 1229856:1 1229857:20 1229858:25 1229859:5 1229862:20 1229863:1 1229864:20 1229865:15 1229866:35 1229867:35 1229868:35 1229869:35 1229895:35 1229896:35 1229898:35 1229899:35 1229900:35 1229901:35 1229904:35 1229935:35 1229936:35 1229937:35 1229938:35 1282455:20",
+    [2913] = "1230016:10 1230017:15 1230018:25 1230019:20 1230020:25 1230021:25 1230022:25 1230037:45 1230038:45 1230039:35 1230040:35 1230041:25 1230042:25 1230050:50 1230055:20 1230056:20 1230057:20 1230058:35",
+    [2914] = "1230437:10 1230439:15 1230440:20 1230441:25 1230442:50 1230446:25 1230447:15 1230448:20 1230449:10 1230453:50 1230454:25 1230455:20 1230456:10 1230457:30 1230460:50 1230462:20 1230463:10 1230464:25 1230465:30 1230467:50 1230474:40 1230475:10 1230476:5 1230489:20 1230490:30 1230491:25 1230492:15 1230493:35 1230494:45 1230499:40 1231132:5 1246889:80 1246895:80",
+    [2915] = "1237499:10 1237500:5 1237501:25 1237502:50 1237503:45 1237504:40 1237505:20 1237506:1 1237528:10 1237529:5 1237530:25 1237531:50 1237532:45 1237533:40 1237534:20 1237535:1 1237546:10 1237547:50 1237548:35 1237551:35 1237554:30 1237557:10 1237560:30 1237563:25 1237566:15 1237569:5 1237572:25 1237573:25 1237574:25 1237575:25 1246937:80 1246938:80",
+    [2918] = "1228939:1 1228940:25 1228941:1 1228951:25 1228952:15 1228953:10 1228954:5 1228955:30 1228956:20 1228957:15 1228958:15 1228959:30 1228968:25 1228969:25 1228970:25 1228971:25 1228972:25 1228973:25 1228976:35 1228977:35 1228978:35 1228979:50 1228980:50 1280541:50 1280542:50 1280543:50 1280544:50 1280545:50 1280546:50",
+  }
+  local LINES = {{2906, 171, "Alchemy"}, {2907, 164, "Blacksmithing"}, {2908, 185, "Cooking"}, {2909, 333, "Enchanting"}, {2910, 202, "Engineering"},
+    {2913, 773, "Inscription"}, {2914, 755, "Jewelcrafting"}, {2915, 165, "Leatherworking"}, {2918, 197, "Tailoring"}}
+  local TOP = 100
+  local DEAR = 300 * 10000 -- more than this for one point: crafting orders are the better way
+  local GAP = {[2913] = "Mill herbs (Midnight Milling)", [2914] = "Prospect ore (Midnight Prospecting)", [2909] = "Disenchant gear"}
+  local T = C_TradeSkillUI
+  local function call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a = pcall(fn, ...)
+    if ok then return plain(a) end
+  end
+  local function say(t) print("|cffd6bb78Navigator|r " .. t) end
+  local function money(c)
+    c = math.floor(c or 0)
+    if c >= 100000 then c = math.floor(c / 10000 + 0.5) * 10000 elseif c >= 100 then c = math.floor(c / 100) * 100 end
+    return GetMoneyString and GetMoneyString(c, true) or (math.floor(c / 10000) .. "g")
+  end
+  local function profName(l) local n = call(T and T.GetTradeSkillDisplayName, l[2]); return type(n) == "string" and n ~= "" and n or l[3] end
+  local function itemName(id) return call(C_Item and C_Item.GetItemNameByID, id) end
+  local function price(id)
+    local p = GHN.AuctionPrice and call(GHN.AuctionPrice, GHN, "item:" .. id)
+    return p or (GHN.db and GHN.db.vendorPrices and GHN.db.vendorPrices[id])
+  end
+  local function vendorSell(id)
+    local ok, v = pcall(function() return (select(11, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(id))) end)
+    return ok and plain(v) or 0
+  end
+  local function owned(id) return call((C_Item and C_Item.GetItemCount) or GetItemCount, id, true, false, true, true) or 0 end
+
+  -- What this character's saved profession says, if it has been opened.
+  local function mine(line)
+    for _, p in pairs(store()) do if type(p) == "table" and p.childID == line then return p end end
+  end
+  local function mySkill(line, base)
+    local p = mine(line)
+    local s = p and p.skill
+    local info = call(T and T.GetProfessionInfoBySkillLineID, line)
+    if type(info) == "table" and (plain(info.skillLevel) or 0) > 0 then s = plain(info.skillLevel) end
+    if not s then
+      local w = GHN.db and GHN.db.profWeekly and GHN.db.profWeekly[(UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")]
+      for _, l in ipairs(w and w.lines or {}) do if l.base == base then s = l.skill end end
+    end
+    return s and s > 0 and s or nil
+  end
+
+  -- One recipe: what it takes and what that costs. The cheapest quality will do.
+  local function recipe(id, learn)
+    local sc = call(T and T.GetRecipeSchematic, id, false)
+    if type(sc) ~= "table" then return nil end
+    local r = {id = id, learn = learn, name = plain(sc.name) or "?", item = plain(sc.outputItemID), icon = plain(sc.icon), makes = plain(sc.quantityMin) or 1, needs = {}, cost = 0}
+    for _, slot in ipairs(sc.reagentSlotSchematics or {}) do
+      if plain(slot.required) and plain(slot.reagentType) == 1 then
+        local best, bestPrice, first
+        for _, q in ipairs(slot.reagents or {}) do
+          local item = plain(q.itemID)
+          if item then
+            first = first or item
+            local p = price(item)
+            if p and (not bestPrice or p < bestPrice) then best, bestPrice = item, p end
+          end
+        end
+        local n = plain(slot.quantityRequired) or 1
+        if best or first then r.needs[#r.needs + 1] = {item = best or first, n = n} end
+        if bestPrice then r.cost = r.cost + bestPrice * n else r.unknown = true end
+      end
+    end
+    if #r.needs == 0 then return nil end
+    local info = call(T.GetRecipeInfo, id)
+    r.points = type(info) == "table" and math.max(1, plain(info.numSkillUps) or 1) or 1
+    local gray = GHN.db and GHN.db.skillGray and GHN.db.skillGray[id]
+    r.gray = gray or math.min(TOP, learn + 25)
+    r.guess = not gray
+    -- What comes back: only things that really sell, or a vendor's price.
+    local back = r.item and vendorSell(r.item) or 0
+    if r.item and GHN.SellsWell and call(GHN.SellsWell, GHN, "item:" .. r.item) then back = math.max(back, (price(r.item) or 0) * 0.95) end
+    r.back = back * r.makes
+    -- Never free in the plan, or one lucky price would swallow everything.
+    r.net = math.max(r.cost - r.back, r.cost * 0.15)
+    return r
+  end
+
+  -- Orange until 20 below gray, yellow until 10 below, then green.
+  local function chance(r, s)
+    if s >= r.gray then return 0 elseif s < r.gray - 20 then return 1 elseif s < r.gray - 10 then return 0.75 end
+    return 0.35
+  end
+
+  function GHN:LevelPlan(line, from)
+    local plan = {steps = {}, buy = {}, cost = 0, back = 0, from = from, to = from, unknown = 0}
+    local pool, seen = {}, {}
+    local me = from > 1 and mine(line)
+    local function add(id, learn)
+      if seen[id] then return end
+      seen[id] = true
+      local r = recipe(id, learn)
+      if not r then return end
+      if r.unknown then plan.unknown = plan.unknown + 1 return end
+      -- The first time you make something is worth an extra point.
+      local known = me and me.knows and me.knows[id]
+      r.known = known ~= nil
+      r.first = not (known == 0)
+      pool[#pool + 1] = r
+    end
+    for id, learn in (LEARN[line] or ""):gmatch("(%d+):(%d+)") do add(tonumber(id), tonumber(learn)) end
+    for id in pairs(me and me.knows or {}) do add(id, 1) end
+    local s, crafts = from, 0
+    while s < TOP and crafts < 400 do
+      local best, bestCost, bestGain
+      for _, r in ipairs(pool) do
+        if r.learn <= s then
+          local c = chance(r, s)
+          if c > 0 then
+            local gain = c * r.points + (r.first and 1 or 0)
+            local each = r.net / gain
+            if not bestCost or each < bestCost then best, bestCost, bestGain = r, each, gain end
+          end
+        end
+      end
+      if not best then
+        -- Nothing to make yet: these start by breaking materials down.
+        local nextUp
+        for _, r in ipairs(pool) do if r.learn > s and chance(r, r.learn) > 0 and (not nextUp or r.learn < nextUp) then nextUp = r.learn end end
+        if not nextUp then break end
+        plan.steps[#plan.steps + 1] = {gap = GAP[line] or "Crafting orders, or your profession's quests", from = math.floor(s), to = nextUp}
+        s = nextUp
+      elseif bestCost > DEAR then
+        plan.dear = true
+        break
+      else
+      crafts = crafts + 1
+      local last = plan.steps[#plan.steps]
+      if not last or last.r ~= best then
+        last = {r = best, n = 0, from = math.floor(s), bonus = best.first}
+        plan.steps[#plan.steps + 1] = last
+      end
+      best.first = false
+      last.n = last.n + 1
+      s = math.min(TOP, s + bestGain)
+      last.to = math.floor(s)
+      plan.cost = plan.cost + best.cost; plan.back = plan.back + best.back
+      for _, need in ipairs(best.needs) do plan.buy[need.item] = (plan.buy[need.item] or 0) + need.n end
+      end
+    end
+    plan.to = math.floor(s)
+    return plan
+  end
+
+  -- Window -------------------------------------------------------------------
+  local win
+  local function flat(f, bg, line)
+    f:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    f:SetBackdropColor(unpack(bg)); f:SetBackdropBorderColor(unpack(line))
+  end
+  local BLUE, DARK, TRIM, STEEL = {.045, .24, .46, 1}, {.065, .105, .155, 1}, {1, .79, .36, .95}, {.34, .56, .73, .7}
+  local function button(parent, label, w, click)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(w, 24); flat(b, DARK, STEEL)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); b.text:SetPoint("CENTER"); b.text:SetText(label)
+    b:SetScript("OnClick", click)
+    b:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(unpack(TRIM)) end)
+    b:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(self.on and TRIM or STEEL)) end)
+    function b:Mark(on) self.on = on; self:SetBackdropColor(unpack(on and BLUE or DARK)); self:SetBackdropBorderColor(unpack(on and TRIM or STEEL)) end
+    return b
+  end
+  -- Look something up at the auction house, the same as typing it in.
+  local function search(name)
+    local bar = AuctionHouseFrame and AuctionHouseFrame:IsShown() and AuctionHouseFrame.SearchBar
+    if not bar or not bar.SearchBox or not name then return false end
+    if AuctionHouseFrame.SetDisplayMode and AuctionHouseFrameDisplayMode then pcall(AuctionHouseFrame.SetDisplayMode, AuctionHouseFrame, AuctionHouseFrameDisplayMode.Buy) end
+    bar.SearchBox:SetText(name)
+    if bar.StartSearch then bar:StartSearch() end
+    return true
+  end
+  local function row(i)
+    local b = win.rows[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, win.body)
+    b:SetSize(516, 24); b:SetPoint("TOPLEFT", 0, -(i - 1) * 25)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(.075, .38, .65, .35)
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(20, 20); b.icon:SetPoint("LEFT", 74, 0); b.icon:SetTexCoord(.08, .92, .08, .92)
+    b.lead = b:CreateFontString(nil, "OVERLAY", "GameFontNormal"); b.lead:SetPoint("LEFT", 4, 0); b.lead:SetWidth(66); b.lead:SetJustifyH("LEFT")
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); b.text:SetPoint("LEFT", 100, 0); b.text:SetWidth(300); b.text:SetJustifyH("LEFT"); b.text:SetWordWrap(false)
+    b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); b.right:SetPoint("RIGHT", -4, 0); b.right:SetJustifyH("RIGHT")
+    b:SetScript("OnEnter", function(self)
+      if not self.item then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(self.item)
+      if self.needs then
+        GameTooltip:AddLine(" "); GameTooltip:AddLine("Each one takes", 1, .82, .2)
+        for _, n in ipairs(self.needs) do GameTooltip:AddLine(n.n .. " x " .. (itemName(n.item) or "?"), 1, 1, 1) end
+      end
+      if AuctionHouseFrame and AuctionHouseFrame:IsShown() then GameTooltip:AddLine("Click to search the auction house for it.", .5, .8, 1) end
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self) if self.item and not self.needs then search(itemName(self.item)) end end)
+    win.rows[i] = b
+    return b
+  end
+  local function make()
+    win = CreateFrame("Frame", "GearHunterNavigatorLevel", UIParent, "BackdropTemplate")
+    win:SetSize(570, 560); win:SetPoint("CENTER", 120, 20); win:SetFrameStrata("DIALOG"); win:SetClampedToScreen(true)
+    flat(win, {.018, .034, .056, .985}, TRIM)
+    win:EnableMouse(true); win:SetMovable(true); win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing)
+    tinsert(UISpecialFrames, "GearHunterNavigatorLevel")
+    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); title:SetPoint("TOPLEFT", 14, -12); title:SetText("Level a profession")
+    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", 2, 2)
+    win.icons, win.rows = {}, {}
+    for i, l in ipairs(LINES) do
+      local b = CreateFrame("Button", nil, win, "BackdropTemplate")
+      b:SetSize(38, 38); b:SetPoint("TOPLEFT", 14 + (i - 1) * 44, -38)
+      b:SetBackdrop({edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2})
+      local t = b:CreateTexture(nil, "ARTWORK"); t:SetPoint("TOPLEFT", 2, -2); t:SetPoint("BOTTOMRIGHT", -2, 2); t:SetTexCoord(.08, .92, .08, .92)
+      t:SetTexture(call(T and T.GetTradeSkillTexture, l[2]) or "Interface\\Icons\\INV_Misc_Book_09")
+      b.pic = t
+      b:SetScript("OnClick", function() win.pick = i; win.fromOne = nil; win.scroll:SetVerticalScroll(0); GHN:RefreshLevel() end)
+      b:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(profName(l)); GameTooltip:Show() end)
+      b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+      win.icons[i] = b
+    end
+    win.fromMe = button(win, "From my skill", 126, function() win.fromOne = false; GHN:RefreshLevel() end); win.fromMe:SetPoint("TOPLEFT", 14, -86)
+    win.from1 = button(win, "From level 1", 126, function() win.fromOne = true; GHN:RefreshLevel() end); win.from1:SetPoint("LEFT", win.fromMe, "RIGHT", 6, 0)
+    win.toMake = button(win, "What to make", 126, function() win.shop = false; win.scroll:SetVerticalScroll(0); GHN:RefreshLevel() end); win.toMake:SetPoint("LEFT", win.from1, "RIGHT", 18, 0)
+    win.toBuy = button(win, "What to buy", 126, function() win.shop = true; win.scroll:SetVerticalScroll(0); GHN:RefreshLevel() end); win.toBuy:SetPoint("LEFT", win.toMake, "RIGHT", 6, 0)
+    win.head = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); win.head:SetPoint("TOPLEFT", 14, -118); win.head:SetWidth(540); win.head:SetJustifyH("LEFT"); win.head:SetSpacing(3)
+    win.scroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate"); win.scroll:SetPoint("TOPLEFT", 14, -176); win.scroll:SetPoint("BOTTOMRIGHT", -34, 58)
+    win.body = CreateFrame("Frame", nil, win.scroll); win.body:SetSize(516, 10); win.scroll:SetScrollChild(win.body)
+    win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontDisable"); win.foot:SetPoint("BOTTOMLEFT", 14, 10); win.foot:SetWidth(540); win.foot:SetJustifyH("LEFT"); win.foot:SetSpacing(2)
+    win:Hide()
+  end
+
+  function GHN:RefreshLevel()
+    if not (win and win:IsShown()) then return end
+    if not win.pick then -- start on a profession you have that isn't done
+      for pass = 1, 2 do
+        for i, l in ipairs(LINES) do
+          local s = l[2] ~= 185 and mySkill(l[1], l[2])
+          if s and (pass == 2 or s < TOP) and not win.pick then win.pick = i end
+        end
+      end
+      win.pick = win.pick or 8
+    end
+    local l = LINES[win.pick]
+    local skill = mySkill(l[1], l[2])
+    if win.fromOne == nil then win.fromOne = not skill end
+    if not skill then win.fromOne = true end
+    for i, b in ipairs(win.icons) do
+      b:SetBackdropBorderColor(unpack(i == win.pick and TRIM or {.2, .28, .36, 1}))
+      b.pic:SetDesaturated(i ~= win.pick and not mySkill(LINES[i][1], LINES[i][2]))
+    end
+    win.fromMe:SetEnabled(skill ~= nil); win.fromMe:SetAlpha(skill and 1 or .45)
+    win.fromMe:Mark(not win.fromOne); win.from1:Mark(win.fromOne == true); win.toMake:Mark(not win.shop); win.toBuy:Mark(win.shop == true)
+    win.fromMe.text:SetText(skill and "From my skill, " .. skill or "Not learned here")
+    for _, r in ipairs(win.rows) do r:Hide() end
+    local from = win.fromOne and 1 or skill
+    local name = profName(l)
+    if from >= TOP then
+      win.head:SetText(GOLD .. name .. "|r: you're already at " .. TOP .. "." .. "\nClick From level 1 to see the whole path anyway.")
+      win.foot:SetText(""); win.body:SetHeight(10)
+      return
+    end
+    local plan = self:LevelPlan(l[1], from)
+    local n, guess, unnamed = 0, false, false
+    local toSpend = 0
+    if win.shop then
+      local list = {}
+      for item, count in pairs(plan.buy) do
+        local have = owned(item)
+        list[#list + 1] = {item = item, need = count, have = have, left = math.max(0, count - have), name = itemName(item)}
+      end
+      for _, i in ipairs(list) do i.cost = i.left * (price(i.item) or 0); toSpend = toSpend + i.cost end
+      table.sort(list, function(a, b) if a.cost ~= b.cost then return a.cost > b.cost end return a.item < b.item end)
+      for _, i in ipairs(list) do
+        n = n + 1
+        local r = row(n)
+        r.item, r.needs = i.item, nil
+        r.lead:SetText(i.left > 0 and i.left .. " x" or GREEN .. "have it|r")
+        r.icon:SetTexture(call(C_Item and C_Item.GetItemIconByID, i.item) or 134400)
+        r.text:SetText((i.name or "Loading...") .. (i.have > 0 and i.left > 0 and GREY .. "  (you have " .. i.have .. ")|r" or ""))
+        r.right:SetText(i.left > 0 and money(i.cost) or "")
+        if not i.name then unnamed = true; call(C_Item and C_Item.RequestLoadItemDataByID, i.item) end
+        r:Show()
+      end
+    else
+      for _, st in ipairs(plan.steps) do
+        n = n + 1
+        local r = row(n)
+        if st.gap then
+          r.item, r.needs = nil, nil
+          r.lead:SetText(st.from .. " - " .. st.to); r.icon:SetTexture(134400); r.text:SetText(st.gap); r.right:SetText("")
+        else
+        r.item, r.needs = st.r.item, st.r.needs
+        r.lead:SetText(st.from .. " - " .. st.to)
+        r.icon:SetTexture(st.r.icon or 134400)
+        r.text:SetText("Make " .. st.n .. " " .. WHITE .. st.r.name .. "|r" .. (not st.r.known and st.r.learn > 1 and GREY .. "  learn at " .. st.r.learn .. "|r" or ""))
+        r.right:SetText(money(st.r.cost * st.n))
+        if st.r.guess then guess = true end
+        for _, need in ipairs(st.r.needs) do if not itemName(need.item) then call(C_Item and C_Item.RequestLoadItemDataByID, need.item) end end
+        end
+        r:Show()
+      end
+      for item, count in pairs(plan.buy) do toSpend = toSpend + math.max(0, count - owned(item)) * (price(item) or 0) end
+    end
+    win.body:SetHeight(math.max(10, n * 25))
+    local head = GOLD .. name .. "|r: " .. from .. " to " .. plan.to .. ". Materials are about " .. money(plan.cost)
+    if toSpend < plan.cost * 0.98 then head = head .. ", or " .. money(toSpend) .. " after what you already have" end
+    head = head .. "."
+    if plan.back >= 10000 then head = head .. "\nYou could get about " .. money(plan.back) .. " of that back by selling what you make." end
+    if n == 0 and plan.dear then head = GOLD .. name .. "|r: you're at " .. from .. ". Nothing your trainer teaches is a cheap point from here."
+    elseif n == 0 and plan.unknown == 0 then head = GOLD .. name .. "|r: you're at " .. from .. ". The recipes I know of don't give points any more."
+    elseif n == 0 then head = GOLD .. name .. "|r: I need prices first.\nOpen the auction house and press Scan all prices, then come back." end
+    win.head:SetText(head)
+    local foot = {}
+    if plan.dear then foot[#foot + 1] = ORANGE .. "After " .. plan.to .. " it costs over 300 gold a point.|r Crafting orders and recipes from vendors, drops and your specialization are the better way."
+    elseif plan.to < TOP and n > 0 then foot[#foot + 1] = ORANGE .. "Trainer recipes run out at " .. plan.to .. ".|r From there, crafting orders and recipes from vendors, drops and your specialization." end
+    if guess then foot[#foot + 1] = "Open your " .. name .. " window once and this gets more exact. The first of each item gives an extra point." 
+    elseif n > 0 then foot[#foot + 1] = "The first of each item gives an extra point, so it hops around. See your trainer every 5 to 10 points." end
+    if plan.unknown > 0 and n > 0 then foot[#foot + 1] = plan.unknown .. (plan.unknown == 1 and " recipe" or " recipes") .. " left out: no price for something in them yet." end
+    win.foot:SetText(table.concat(foot, "\n"))
+    if unnamed and not win.again then
+      win.again = true
+      C_Timer.After(1, function() win.again = nil; GHN:Safe("Level a profession", function() GHN:RefreshLevel() end) end)
+    end
+  end
+  function GHN:ToggleLevel()
+    if not win then make() end
+    if win:IsShown() then win:Hide() return end
+    win:Show()
+    self:RefreshLevel()
+  end
+  SLASH_GHLEVEL1 = "/ghlevel"
+  SlashCmdList.GHLEVEL = function() GHN:Safe("Level a profession", function() GHN:ToggleLevel() end) end
+
+  -- Remember what vendors charge for materials the auction house doesn't have.
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({"MERCHANT_SHOW", "AUCTION_HOUSE_SHOW", "TRADE_SKILL_SHOW"}) do pcall(ev.RegisterEvent, ev, e) end
+  local opener, profOpener
+  ev:SetScript("OnEvent", function(_, e)
+    C_Timer.After(0.3, function()
+      GHN:Safe("Level a profession", function()
+        if e == "MERCHANT_SHOW" and GHN.db then
+          GHN.db.vendorPrices = type(GHN.db.vendorPrices) == "table" and GHN.db.vendorPrices or {}
+          for i = 1, (call(GetMerchantNumItems) or 0) do
+            local id = call(GetMerchantItemID, i)
+            local info = call(C_MerchantFrame and C_MerchantFrame.GetItemInfo, i)
+            if id and type(info) == "table" and not plain(info.hasExtendedCost) and (plain(info.price) or 0) > 0 then
+              local _, _, _, _, _, class = GetItemInfoInstant(id)
+              if plain(class) == 7 then GHN.db.vendorPrices[id] = math.ceil(info.price / math.max(1, plain(info.stackCount) or 1)) end
+            end
+          end
+        elseif e == "AUCTION_HOUSE_SHOW" and not opener and AuctionHouseFrame then
+          opener = CreateFrame("Button", nil, AuctionHouseFrame, "UIPanelButtonTemplate")
+          opener:SetSize(150, 22); opener:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", -158, 1); opener:SetText("Level a profession")
+          opener:SetScript("OnClick", function() GHN:ToggleLevel() end)
+        end
+      end)
+    end)
+  end)
 end

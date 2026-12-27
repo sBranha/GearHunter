@@ -8,6 +8,11 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.8.3",title="Level a profession",items={
+        "The cheapest way from your skill, or from level 1, to 100: what to make, how many, and a shopping list from your saved auction prices.",
+        "With the auction house open, click something on the shopping list to search for it.",
+        "The auction house window has the Gear Hunter look. Turn it off in /ghsettings."},
+        how="Type /ghlevel, or click Level a profession on the auction house window."},
     {version="0.8.2",title="Wanted in chat",items={
         "When someone in trade or guild chat wants something crafted, you get a line saying who's asking, which profession makes it and which of your characters can.",
         "Item tooltips say which profession makes the item.",
