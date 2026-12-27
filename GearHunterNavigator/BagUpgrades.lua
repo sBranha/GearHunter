@@ -2936,39 +2936,23 @@ do
         local guild = plain((call(GetGuildInfo, "player")))
         title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
         title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
-        -- Your guild's tabard in the middle, with its name in an arch over it.
+        -- Your guild's tabard in the middle on its own, and its name to the
+        -- right of it.
         local first = GuildBankEmblemBackgroundUL
         if a.Emblem and first then
-          local sign = CreateFrame("Frame", nil, a)
-          sign:SetPoint("BOTTOM", a, "TOP", 0, 21); sign:SetSize(96, 72); sign:SetFrameLevel(a:GetFrameLevel() + 3)
-          fill(sign, NAVY, TRIM, 2); GW.glow(sign, 26, .7)
-          a.Emblem:SetFrameLevel(sign:GetFrameLevel() + 3)
-          first:ClearAllPoints(); first:SetPoint("TOPLEFT", sign, "TOPLEFT", 8, -6)
-          local font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-          local rule = sign:CreateFontString(nil, "OVERLAY"); rule:SetFont(font, 24, "OUTLINE"); rule:Hide()
-          local name = guild or ""
-          rule:SetText(name)
-          local long = rule:GetStringWidth()
-          if long > 0 and rule.SetRotation then
-            title:SetText("")
-            local R = math.max(96, long / 1.9) -- longer names get a wider, flatter arch
-            local before, shown = "", 0
-            for letter in name:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-              before = before .. letter
-              rule:SetText(before)
-              local now = rule:GetStringWidth()
-              if letter ~= " " then
-                local turn = ((shown + now) / 2 - long / 2) / R
-                local t = sign:CreateFontString(nil, "OVERLAY"); t:SetFont(font, 24, "OUTLINE")
-                t:SetTextColor(1, .82, .34); t:SetShadowColor(0, 0, 0, 1); t:SetShadowOffset(1, -2)
-                t:SetText(letter); t:SetRotation(-turn)
-                t:SetPoint("CENTER", sign, "CENTER", R * math.sin(turn), 56 - R + R * math.cos(turn))
-              end
-              shown = now
-            end
-          end
+          a.Emblem:SetFrameLevel(a:GetFrameLevel() + 6)
+          first:ClearAllPoints(); first:SetPoint("BOTTOMLEFT", a, "TOP", -40, 42) -- the top half of an 80 by 60 picture
+          title:SetText("")
+          local name = a.Emblem:CreateFontString(nil, "OVERLAY")
+          local size, room = 30, a:GetWidth() / 2 - 80
+          repeat
+            name:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "OUTLINE"); name:SetText(guild or "")
+            size = size - 2
+          until size < 14 or name:GetStringWidth() <= room
+          name:SetTextColor(1, .82, .34); name:SetShadowColor(0, 0, 0, 1); name:SetShadowOffset(1, -2)
+          name:SetPoint("CENTER", a, "TOP", 40 + (a:GetWidth() / 2 - 40) / 2, 46)
         end
-        a:SetClampRectInsets(0, 0, 130, 0)
+        a:SetClampRectInsets(0, 0, 88, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
