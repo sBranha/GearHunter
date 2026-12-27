@@ -2464,7 +2464,7 @@ do
           w2:SetAlpha(MW.scene2:GetAlpha())
         end)
         fill(m, NAVY, TRIM, 2)
-        MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, fixed = true, inline = true, top = 34, right = -70, can = can,
+        MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, fixed = true, inline = true, top = 34, right = -176, can = can,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, m) end end})
         if m.NavBar then hooksecurefunc(m.NavBar, "SetPoint", nav) end
         -- Let the scene show through behind the quest list.

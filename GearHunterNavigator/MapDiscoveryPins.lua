@@ -115,7 +115,9 @@ end
 local function installFilters(map)
  if map.GHNPinFilters then return end
  local btn=CreateFrame("Button",nil,map,"UIPanelButtonTemplate")
- btn:SetSize(142,24);btn:SetPoint("TOPRIGHT",map,"TOPRIGHT",-16,-34)
+ btn:SetSize(112,19);btn:SetPoint("TOPRIGHT",map,"TOPRIGHT",-56,-2) -- the title bar: lower down it sat on the quest list
+ btn:SetFrameStrata("HIGH");btn:SetFrameLevel(900)
+ btn:SetNormalFontObject("GameFontNormalSmall");btn:SetHighlightFontObject("GameFontHighlightSmall")
  btn:SetText("Navigator Icons")
  map.GHNPinFilters=btn
  local menu=CreateFrame("Frame",nil,map,"BackdropTemplate")
