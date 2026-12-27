@@ -2937,7 +2937,8 @@ do
         local guild = plain((call(GetGuildInfo, "player")))
         title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
         title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
-        -- TEMPORARY, until the spots are picked: drag to move, wheel to resize.
+        -- TEMPORARY, until the spots are picked: drag to move, wheel to resize,
+        -- Shift and wheel to turn.
         -- The numbers go in the "spot" tables below. Then ARRANGING = false.
         local ARRANGING = true
         local function stand(f, key, spot, corner, w, h, after)
@@ -2950,7 +2951,7 @@ do
           local function put()
             f:SetSize(w * q.size, h * q.size)
             f:ClearAllPoints(); f:SetPoint("BOTTOMLEFT", a, corner, q.x, q.y)
-            if note then note:SetText(("%d, %d, %.2f"):format(q.x, q.y, q.size)) end
+            if note then note:SetText(("%d, %d, %.2f, %d"):format(q.x, q.y, q.size, q.turn or 0)) end
             if after then after(q) end
           end
           put()
@@ -2964,7 +2965,11 @@ do
             if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
             put()
           end)
-          f:SetScript("OnMouseWheel", function(_, d) q.size = math.max(.3, math.min(2, q.size + d * .05)); put() end)
+          f:SetScript("OnMouseWheel", function(_, d)
+            if IsShiftKeyDown() then q.turn = ((q.turn or 0) + d * 5 + 180) % 360 - 180
+            else q.size = math.max(.3, math.min(2, q.size + d * .05)) end
+            put()
+          end)
         end
         -- In the middle, your guild's own color and emblem in a shield, with
         -- its name to the right. Standing to the left of the window, your own
@@ -2986,6 +2991,7 @@ do
             -- slots behind his shoulder always work.
             stand(me, "tabardSpot", {x = -361, y = -94, size = 1.4}, "BOTTOMLEFT", 270, 420, function(q)
               me:SetHitRectInsets(43 * q.size, math.max(43 * q.size, 270 * q.size + q.x + 4), 14 * q.size, 78 * q.size)
+              me.turn = math.rad(q.turn or 0); pcall(me.SetFacing, me, me.turn)
             end)
             -- A surprise every time: one of these when the bank opens, another on
             -- every click on them, never the same one twice running.
@@ -3017,6 +3023,7 @@ do
             function me:Pose()
               pcall(self.SetSheathed, self, true, true) -- empty hands
               pcall(self.SetPortraitZoom, self, 0) -- head to toe
+              pcall(self.SetFacing, self, self.turn or 0)
               self:Act()
             end
             me:SetScript("OnModelLoaded", function(self)
@@ -3047,8 +3054,11 @@ do
         -- the game only finds new files after a full restart).
         local crest = CreateFrame("Frame", nil, a)
         crest:SetFrameLevel(a:GetFrameLevel() + 430)
-        stand(crest, "crestSpot", {x = 4, y = 12, size = 1}, "TOPLEFT", 84, 84)
-        local c = crest:CreateTexture(nil, "ARTWORK"); c:SetAllPoints(); c:SetTexture(ART .. "MidnightEdgeAura.tga")
+        -- The picture has a wide clear edge, so its corners aren't cut off when turned.
+        local c = crest:CreateTexture(nil, "ARTWORK"); c:SetPoint("CENTER"); c:SetTexture(ART .. "MidnightEdgeAura.tga")
+        stand(crest, "crestSpot", {x = 4, y = 12, size = 1}, "TOPLEFT", 84, 84, function(q)
+          c:SetSize(84 * 256 / 180 * q.size, 84 * 256 / 180 * q.size); c:SetRotation(math.rad(q.turn or 0))
+        end)
         a:SetClampRectInsets(-310, 0, 124, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
