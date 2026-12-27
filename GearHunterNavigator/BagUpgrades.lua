@@ -932,7 +932,7 @@ do
       local keep = GHN.db and GHN.db.junkKeep
       if type(keep) == "table" and keep[id] then return false, "you told me to keep it", info end
       if newLook(link) then return false, "you haven't collected its look yet", info end
-      if not plain(info.isBound) and GHN.BetterAtAuction and GHN:BetterAtAuction(link, plain(info.stackCount)) then return false, "it's worth more at the auction house", info end
+      if not plain(info.isBound) and GHN.BetterAtAuction and GHN:BetterAtAuction(link, plain(info.stackCount)) and GHN:SellsWell(link) then return false, "it's worth more at the auction house", info end
       return true, nil, info
     end
     local _, _, _, loc, _, class, sub = call(getInstant, link)
@@ -950,7 +950,7 @@ do
     if newLook(link) then return false, "you haven't collected its look yet", info end
     local who = not plain(info.isBound) and GHN.AltsWhoWant and GHN:AltsWhoWant(link)
     if who and #who > 0 then return false, "it's an upgrade for " .. who[1].name, info end
-    if not plain(info.isBound) and GHN.BetterAtAuction and GHN:BetterAtAuction(link, 1) then return false, "it's worth more at the auction house", info end
+    if not plain(info.isBound) and GHN.BetterAtAuction and GHN:BetterAtAuction(link, 1) and GHN:SellsWell(link) then return false, "it's worth more at the auction house", info end
     return true, nil, info
   end
 
@@ -1144,14 +1144,23 @@ do
   end
 
   -- Prices: db.prices[realm or "all"][itemID or "itemID:level"], price and day
-  -- packed into one number (silver * 100000 + day) so 40,000 of them stay small.
+  -- and how many were up, packed into one number (silver * 1000000 + day * 10 +
+  -- digits in the count) so 40,000 of them stay small.
   -- Trade goods share one market across the whole region, gear doesn't.
-  local function pack(price, day) return math.max(1, math.floor(price / 100)) * 100000 + day end
-  local function unpackPrice(e) if type(e) == "number" then return math.floor(e / 100000) * 100, e % 100000 end end
+  local function pack(price, day, count)
+    return math.max(1, math.floor(price / 100)) * 1000000 + day * 10 + math.min(9, #tostring(math.floor(count or 1)))
+  end
+  local function unpackPrice(e)
+    if type(e) == "number" then return math.floor(e / 1000000) * 100, math.floor(e % 1000000 / 10), e % 10 end
+  end
   local function realmKey() return (GetNormalizedRealmName and GetNormalizedRealmName()) or GetRealmName() or "?" end
   local function book(which)
     local p = GHN.db and GHN.db.prices
     if type(p) ~= "table" then if not GHN.db then return {} end p = {}; GHN.db.prices = p end
+    if GHN.db.pricesFormat ~= 2 then
+      -- The first test version didn't save how many were up; look them up again.
+      wipe(p); GHN.db.pricesFormat = 2
+    end
     p[which] = type(p[which]) == "table" and p[which] or {}
     return p[which]
   end
@@ -1160,16 +1169,17 @@ do
     if type(k) ~= "table" or not price or price <= 0 or (k.battlePetSpeciesID or 0) > 0 then return end
     local info = call(A.GetItemKeyInfo, k)
     local b = book(info and info.isCommodity and "all" or realmKey())
-    local day = today()
-    if (k.itemLevel or 0) > 0 then b[k.itemID .. ":" .. k.itemLevel] = pack(price, day) end
+    local day, count = today(), plain(r.totalQuantity) or 1
+    if (k.itemLevel or 0) > 0 then b[k.itemID .. ":" .. k.itemLevel] = pack(price, day, count) end
     -- The plain ID holds the cheapest of any level seen in this scan.
     if not fresh[k.itemID] or price < fresh[k.itemID] then
       fresh[k.itemID] = price
-      b[k.itemID] = pack(price, day)
+      b[k.itemID] = pack(price, day, count)
     end
   end
 
-  -- What one of these goes for: price, days old, and true if it's only "from".
+  -- What one of these goes for: price, days old, true if it's only "from",
+  -- and how many digits the number for sale had (2 = ten or more).
   function GHN:AuctionPrice(link)
     local id, _, _, _, _, class = call(getInstant, link)
     id, class = plain(id), plain(class)
@@ -1179,8 +1189,8 @@ do
       local b = book(which)
       local exact = lvl and b[id .. ":" .. lvl]
       local e = exact or b[id]
-      local price, day = unpackPrice(e)
-      if price then return price, math.max(0, today() - day), lvl and not exact or false end
+      local price, day, digits = unpackPrice(e)
+      if price then return price, math.max(0, today() - day), lvl and not exact or false, digits end
     end
   end
   -- What you'd get after the auction house takes its 5%.
@@ -1204,12 +1214,20 @@ do
     if allowed[id] ~= nil then return allowed[id] end
     return plain(select(6, call(getInstant, id))) ~= 12 -- quest items
   end
+  -- An asking price isn't a sale. Things that stack and that plenty of people
+  -- are selling have a real market; gear and one-offs are a long shot.
+  function GHN:SellsWell(link)
+    local _, _, _, digits = self:AuctionPrice(link)
+    if not digits or digits < 2 then return false end
+    local stack = select(8, call((C_Item and C_Item.GetItemInfo) or GetItemInfo, link))
+    return (plain(stack) or 1) > 1
+  end
   -- Used by the junk marker: don't vendor something people pay real gold for.
   function GHN:BetterAtAuction(link, count)
     local price = self:AuctionPrice(link)
     if not price then return false end
     count = count or 1
-    return net(price) * count >= WORTH and net(price) > vendorPrice(link) * 2, net(price) * count
+    return net(price) * count >= WORTH and net(price) > vendorPrice(link) * 2, net(price) * count, self:SellsWell(link)
   end
 
   local function bagList()
@@ -1235,14 +1253,18 @@ do
     end
     local out = {}
     for _, s in ipairs(order) do
-      local good, total = self:BetterAtAuction(s.link, s.count)
+      local good, total, sells = self:BetterAtAuction(s.link, s.count)
       if good then
+        s.sells = sells
         s.each, s.days = self:AuctionPrice(s.link)
         s.total = total
         out[#out + 1] = s
       end
     end
-    table.sort(out, function(a, b) return a.total > b.total end)
+    table.sort(out, function(a, b)
+      if a.sells ~= b.sells then return a.sells end
+      return a.total > b.total
+    end)
     return out
   end
 
@@ -1261,11 +1283,13 @@ do
     if not j then return end
     if ok then
       local list = GHN:AuctionWorthy()
-      local total = 0
-      for _, s in ipairs(list) do total = total + s.total end
+      local total, n = 0, 0
+      for _, s in ipairs(list) do if s.sells then total = total + s.total; n = n + 1 end end
+      local long = #list - n
       if j.full then say("Saved " .. j.seen .. " auction prices.") end
       if #list > 0 then
-        say("Worth selling here: " .. #list .. (#list == 1 and " item" or " items") .. " in your bags, about " .. money(total) .. ". /ghauction lists them.")
+        say((n > 0 and ("Should sell: " .. n .. (n == 1 and " item" or " items") .. " in your bags, about " .. money(total) .. ".") or "Nothing in your bags that sells quickly.") ..
+          (long > 0 and (" " .. long .. (long == 1 and " long shot." or " long shots.")) or "") .. " /ghauction lists them.")
       elseif not j.full then
         say("Checked the prices of your things. Nothing in your bags is worth listing right now.")
       end
@@ -1389,7 +1413,7 @@ do
   function GHN:RefreshAuctionMarks()
     local want = {}
     if opt("auctionMark") then
-      for _, s in ipairs(self:AuctionWorthy()) do for _, spot in ipairs(s.spots) do want[spot] = true end end
+      for _, s in ipairs(self:AuctionWorthy()) do if s.sells then for _, spot in ipairs(s.spots) do want[spot] = true end end end
     end
     eachBagButton(function(b)
       local bag, slot = b.GetBagID and b:GetBagID(), b.GetID and b:GetID()
@@ -1403,15 +1427,21 @@ do
   function GHN:RefreshAuctionList()
     if not (win and win:IsShown()) then return end
     local lines, list, total = {}, self:AuctionWorthy(), 0
-    for _, s in ipairs(list) do total = total + s.total end
+    for _, s in ipairs(list) do if s.sells then total = total + s.total end end
     if not (self.db and self.db.prices and next(self.db.prices)) then
       lines[1] = "No prices saved yet. Open an auction house once and Navigator looks up your things by itself."
     elseif #list == 0 then
       lines[1] = "Nothing in your bags is worth a trip to the auction house."
     else
-      lines[1] = "In your bags: about " .. money(total) .. ", after the auction house's 5%."
-      lines[2] = " "
+      lines[1] = GOLD .. "SHOULD SELL|r" .. (total > 0 and "   about " .. money(total) .. ", after the auction house's 5%" or "   nothing right now")
+      local shots
       for _, s in ipairs(list) do
+        if not s.sells and not shots then
+          shots = true
+          lines[#lines + 1] = " "
+          lines[#lines + 1] = GOLD .. "LONG SHOTS|r"
+          lines[#lines + 1] = "|cff8a8a8aGear and one-offs. This is what someone is asking, not what they get, so it may never sell.|r"
+        end
         lines[#lines + 1] = s.link .. (s.count > 1 and "  x" .. s.count or "") .. "   " .. money(s.total) ..
           "|cff8a8a8a" .. (s.count > 1 and "  (" .. money(s.each) .. " each)" or "") ..
           ((s.days or 0) > 0 and "  " .. s.days .. (s.days == 1 and " day old" or " days old") or "") .. "|r"

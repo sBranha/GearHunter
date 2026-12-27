@@ -10,7 +10,7 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 GH.supportReleases={
     {version="0.8.0",title="Auction house prices",items={
         "Open an auction house and Navigator looks up what your things are going for. Tooltips show the price from then on.",
-        "Things worth taking there get a mark in your bags, and the junk marker won't sell them to a vendor.",
+        "Things that should sell get a mark in your bags. Gear and one-offs are listed apart as long shots, because an asking price isn't a sale.",
         "Scan all prices, on top of the auction house window, saves a price for everything for sale."},
         how="Type /ghauction, or open Gear and click Worth selling. Settings are in /ghsettings."},
     {version="0.7.6",title="Junk marker",items={

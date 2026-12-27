@@ -1,9 +1,9 @@
 # Gear Hunter Navigator v0.8.0
 
 - Auction house prices: every time you open an auction house, Navigator looks up what your things are going for and remembers it. Item tooltips show the price and how old it is.
-- Things worth 50 gold or more, and at least twice what a vendor pays, get a small mark in your bags. /ghauction, or Worth Selling on the Gear page, lists them with a total after the auction house's 5%.
+- Things that should sell for 50 gold or more, and at least twice what a vendor pays, get a small mark in your bags. /ghauction, or Worth Selling on the Gear page, lists them with a total after the auction house's 5%. Gear and one-offs are listed apart as long shots, because an asking price isn't a sale.
 - Scan all prices: a button on top of the auction house window saves a price for everything for sale, so new loot shows one too.
-- The junk marker no longer marks gear people pay real gold for.
+- The junk marker leaves alone gray items that sell well at the auction house.
 - Turn any of it off in /ghsettings.
 
 # Gear Hunter Navigator v0.7.6
