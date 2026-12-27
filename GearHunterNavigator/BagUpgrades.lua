@@ -1868,8 +1868,13 @@ do
     return bg
   end
   local ART = "Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\Frames\\"
+  -- Priest white looked harsh around a window, so it glows orange.
+  local function glowColor(class)
+    if class == "PRIEST" then return {r = 1, g = .49, b = .04} end
+    return RAID_CLASS_COLORS and RAID_CLASS_COLORS[class or ""]
+  end
   local function classColor()
-    local col = RAID_CLASS_COLORS and RAID_CLASS_COLORS[select(2, UnitClass("player")) or ""]
+    local col = glowColor(select(2, UnitClass("player")))
     if col then return col.r, col.g, col.b end
     return .52, .81, 1
   end
@@ -1912,7 +1917,7 @@ do
       local spec = table.remove(show2.order)
       local side = UnitFactionGroup("player") == "Horde" and "Horde" or "Alliance"
       local ok, class = pcall(function() return (select(6, GetSpecializationInfoByID(spec))) end)
-      local col = ok and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+      local col = ok and class and glowColor(class)
       return "Interface\\AddOns\\GearHunterNavigator\\Art\\Scenes\\" .. spec .. "\\" .. side .. ".blp", col and {col.r, col.g, col.b}
     end
     local function slides(dt)
