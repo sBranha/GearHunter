@@ -3292,6 +3292,106 @@ do
         if not skip then hide(x) end
       end
     end
+    -- A mailbox of your own people's beside the window. It sways, and while you
+    -- have mail, letters hop out of it. Click it for a whole burst.
+    local postbox
+    local BOXES = {Human = 199999, Dwarf = 199993, NightElf = 200004, Gnome = 199996, Draenei = 192464, Worgen = 305385, BloodElf = 199991,
+      Orc = 200007, Tauren = 200010, Troll = 200012, Scourge = 200014, Goblin = 307306, Pandaren = 522116, Nightborne = 1455386,
+      HighmountainTauren = 1253823, VoidElf = 6861008, LightforgedDraenei = 1689683, ZandalariTroll = 1674999, KulTiran = 1983460,
+      DarkIronDwarf = 199993, Vulpera = 2012204, MagharOrc = 944934, Mechagnome = 2984262, Dracthyr = 4221519, EarthenDwarf = 5151910}
+    local function buildPostbox(a, letter)
+      local ok, m = pcall(CreateFrame, "PlayerModel", "GearHunterPostbox", a)
+      if not ok or not m then return end
+      -- TEMPORARY, until the spot is picked: drag, wheel, Shift and wheel.
+      local ARRANGING = true
+      local spot = {x = 14, y = 0, size = 1, turn = 0}
+      if ARRANGING then GHN.db.postSpot = GHN.db.postSpot or spot; spot = GHN.db.postSpot end
+      m.own = .75 -- like the guild bank's character: the space it fills changes, its scale doesn't
+      m:SetIgnoreParentScale(true); m:SetScale(m.own)
+      m.px, m.py, m.pz = 0, 0, 0
+      local note = ARRANGING and m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+      if note then note:SetPoint("BOTTOM", m, "TOP", 0, 2) end
+      function m:Fit()
+        local k = a:GetEffectiveScale() / self.own
+        local side = letter and letter:IsShown() and letter or a -- the letter you open takes its place, so it steps over
+        self:SetSize(200 * spot.size * k, 280 * spot.size * k)
+        self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", spot.x * k, spot.y * k)
+        if note then note:SetText(("%d, %d, %.2f, %d"):format(spot.x, spot.y, spot.size, spot.turn)) end
+      end
+      function m:Load()
+        local _, race = UnitRace("player")
+        local id = BOXES[plain(race) or ""] or (UnitFactionGroup("player") == "Horde" and BOXES.Orc or BOXES.Human)
+        pcall(self.SetModel, self, id); pcall(self.SetPosition, self, self.px, self.py, self.pz)
+      end
+      local letters, now, nextOne, spin = {}, 0, 1, 0
+      for n = 1, 6 do
+        local f = CreateFrame("Frame", nil, m); f:SetFrameLevel(m:GetFrameLevel() + 5); f:SetSize(40, 40); f:Hide()
+        local t = f:CreateTexture(nil, "OVERLAY"); t:SetAllPoints(); t:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\WarriorHall.tga")
+        letters[n] = {f = f, t = t}
+      end
+      local function hop()
+        for _, l in ipairs(letters) do
+          if not l.age then
+            l.age, l.way, l.high, l.twist = 0, (math.random() - .5) * 1.1, .30 + math.random() * .14, (math.random() - .5) * 2.4
+            l.f:Show(); return
+          end
+        end
+      end
+      m:SetScript("OnUpdate", function(self, dt)
+        dt = math.min(dt or 0, .1); now = now + dt
+        spin = math.max(0, spin - dt)
+        pcall(self.SetFacing, self, math.rad(spot.turn) + .32 * math.sin(now * .9) + (spin / 1.2) ^ 2 * math.pi * 2)
+        nextOne = nextOne - dt
+        if nextOne <= 0 then
+          nextOne = 1.3 + math.random() * 1.6
+          local have = plain((call(GetInboxNumItems)))
+          if have and have > 0 then hop() end
+        end
+        local w, h = self:GetWidth(), self:GetHeight()
+        for _, l in ipairs(letters) do
+          if l.age then
+            l.age = l.age + dt / 1.9
+            local k = l.age
+            if k >= 1 then l.age = nil; l.f:Hide()
+            else
+              local size = w * (.12 + .14 * math.min(1, k * 2.5))
+              l.f:SetSize(size, size)
+              l.f:ClearAllPoints()
+              l.f:SetPoint("CENTER", self, "CENTER", l.way * k * w * .55, h * (.12 + l.high * (1 - (1 - 1.55 * k) ^ 2)))
+              l.t:SetRotation(l.twist * (k - .15)); l.f:SetAlpha(math.min(1, k * 7, (1 - k) * 3))
+            end
+          end
+        end
+      end)
+      m:EnableMouse(true)
+      m:SetScript("OnMouseUp", function(self)
+        if self.dragged then return end
+        spin = 1.2
+        for n = 1, 5 do C_Timer.After(n * .12, hop) end
+      end)
+      if ARRANGING then
+        m:SetMovable(true); m:EnableMouseWheel(true); m:RegisterForDrag("LeftButton")
+        m:SetScript("OnDragStart", function(self) self.dragged = true; self:StartMoving() end)
+        m:SetScript("OnDragStop", function(self)
+          self.dragged = nil; self:StopMovingOrSizing(); self:SetUserPlaced(false)
+          local side = letter and letter:IsShown() and letter or a
+          local mk, sk, ak = self:GetEffectiveScale(), side:GetEffectiveScale(), a:GetEffectiveScale()
+          local x, y, sx, sy = self:GetLeft(), self:GetBottom(), side:GetRight(), side:GetBottom()
+          if x and y and sx and sy then spot.x, spot.y = math.floor((x * mk - sx * sk) / ak + .5), math.floor((y * mk - sy * sk) / ak + .5) end
+          self:Fit()
+        end)
+        m:SetScript("OnMouseWheel", function(self, d)
+          if IsShiftKeyDown() then spot.turn = (spot.turn + d * 5 + 180) % 360 - 180 else spot.size = math.max(.3, math.min(3, spot.size + d * .05)) end
+          self:Fit()
+        end)
+      end
+      m:SetScript("OnShow", function(self) self:Fit(); self:Load() end)
+      if letter then
+        letter:HookScript("OnShow", function() m:Fit() end); letter:HookScript("OnHide", function() m:Fit() end)
+      end
+      m:Fit(); m:Load()
+      return m
+    end
     local function dressMail()
       local a, letter = MailFrame, OpenMailFrame
       if not a or not GHN.db or not GHN:AlertOption("mailLook") then return end
@@ -3306,7 +3406,7 @@ do
           end
         end
         PW = window(a, {key = "mail", scale = 1.15, wide = 290, inline = true, plain = true, small = true, top = 34,
-          tall = function() return a:GetHeight() + 58 end, resized = function() if letter then letter:SetScale(a:GetScale()) end end,
+          tall = function() return a:GetHeight() + 58 end, resized = function() if letter then letter:SetScale(a:GetScale()) end if postbox then postbox:Fit() end end,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
         a:SetScale(tonumber(GHN.db.mailScale) or 1.15)
         hide(InboxFrameBg)
@@ -3352,6 +3452,7 @@ do
       if MailFrameTab1 then MailFrameTab1:ClearAllPoints(); MailFrameTab1:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 10, -16) end
       if MailFrameTab2 then MailFrameTab2:ClearAllPoints(); MailFrameTab2:SetPoint("LEFT", MailFrameTab1, "RIGHT", 8, 0) end
       PW.paintScene(); PW.place()
+      if not postbox then GHN:Safe("Mailbox", function() postbox = buildPostbox(a, letter) end) end
     end
     local pev = CreateFrame("Frame")
     pcall(pev.RegisterEvent, pev, "MAIL_SHOW")
