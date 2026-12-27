@@ -3304,7 +3304,7 @@ do
       {"Orc clans", 894240}, {"Draenor draenei", 1029006}, {"Druid", 1243526}, {"Val'sharah", 1096773}, {"Suramar", 1405577},
       {"Nightfallen", 1455386}, {"Highmountain", 1253823}, {"Blue dragon", 1470668}, {"Lightforged", 1689683}, {"Kul Tiras", 1983460},
       {"Zandalari", 1674999}, {"Voldun", 2055774}, {"Tortollan", 1992950}, {"Vulpera", 2012204}, {"Mechagon", 2984262}, {"Valkyr", 3022976},
-      {"Fae", 3036107}, {"Vampire", 3056530}, {"Vampire 2", 3220712}, {"Broker", 3386357}, {"Necrolord", 3592697},
+      {"Fae", 3036107}, {"Vampire", 3056530}, {"Broker", 3386357}, {"Necrolord", 3592697},
       {"Dragon Isles tuskarr", 3857168}, {"Dragon", 4221519}, {"Centaur", 4524377}, {"Reliquary", 4528485}, {"Explorers' League", 4535419},
       {"Niffen", 5099933}, {"Earthen", 5151910}, {"Nerubian", 5201691}, {"Arathi", 5210677}, {"Undermine", 5689821}, {"Haranir", 6310377},
       {"Silvermoon", 6009492}, {"Amani", 6163855}, {"Void Elf", 6861008}}
