@@ -11,6 +11,7 @@ GH.supportReleases={
     {version="0.8.2",title="Wanted in chat",items={
         "When someone in trade or guild chat wants something crafted, you get a line saying who's asking, which profession makes it and which of your characters can.",
         "Item tooltips say which profession makes the item.",
+        "Fixed: checking prices too often could jam the auction house, so your own searches showed nothing.",
         "Things to open or use have a much bigger glow in your bags: orange for open, blue for use.",
         "Open each character's profession window once, so Navigator knows their recipes."},
         how="Type /ghwanted for the last ones. Turn it off in /ghsettings."},

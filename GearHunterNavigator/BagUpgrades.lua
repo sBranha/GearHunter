@@ -1276,11 +1276,22 @@ do
     if not job then button:SetText("Scan all prices"); button:Enable()
     else button:SetText(job.full and ("Scanning... " .. job.seen) or "Checking..."); button:SetEnabled(job.full == true) end
   end
-  local function finish(ok)
+  -- The game only lets you ask the auction house so much before it stops
+  -- answering, your own searches included. So remember when we last asked.
+  local OWN_WAIT, FULL_WAIT = 1800, 900
+  local function lastAsked()
+    if type(GHN.db.auctionAsked) ~= "table" then GHN.db.auctionAsked = {} end
+    return GHN.db.auctionAsked
+  end
+  local function meKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
+  local function finish(ok, busy)
     local j = job
     job = nil
     label()
     if not j then return end
+    if busy and j.full then
+      say("The auction house isn't answering right now, so I stopped. " .. (j.seen > 0 and "Saved the " .. j.seen .. " prices found so far. " or "") .. "Give it a minute before you try again.")
+    end
     if ok then
       local list = GHN:AuctionWorthy()
       local total, n = 0, 0
@@ -1293,7 +1304,7 @@ do
       elseif not j.full then
         say("Checked the prices of your things. Nothing in your bags is worth listing right now.")
       end
-    elseif j.seen > 0 then
+    elseif j.seen > 0 and not busy then
       say("Stopped the price check. Saved the " .. j.seen .. " prices found so far.")
     end
     if GHN.RefreshAuctionMarks then pcall(GHN.RefreshAuctionMarks, GHN) end
@@ -1304,7 +1315,8 @@ do
     local j = job
     if not j or not atAuction() then finish(false) return end
     if plain(call(A.IsThrottledMessageSystemReady)) == false then
-      if (tries or 0) > 60 then finish(false) return end
+      -- Busy: your own searches need the room more than a price check does.
+      if (tries or 0) > (j.full and 60 or 16) then finish(false, true) return end
       C_Timer.After(0.25, function() if job == j then ask(fn, (tries or 0) + 1) end end)
       return
     end
@@ -1314,7 +1326,7 @@ do
     if not ok then finish(false) return end
     j.asked = GetTime()
     -- No answer at all: don't hang forever.
-    C_Timer.After(20, function() if job == j and GetTime() - j.asked >= 19 then finish(false) end end)
+    C_Timer.After(20, function() if job == j and GetTime() - j.asked >= 19 then finish(false, true) end end)
   end
   local SORTS = {{sortOrder = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Name or 1, reverseSort = false}}
   local function nextBatch()
@@ -1322,7 +1334,7 @@ do
     if not j or j.full then return end
     local keys = table.remove(j.batches, 1)
     if not keys then finish(true) return end
-    ask(function() A.SearchForItemKeys(keys, SORTS) end)
+    C_Timer.After(0.5, function() if job == j then ask(function() A.SearchForItemKeys(keys, SORTS) end) end end)
   end
   local function takeIn(list)
     local j = job
@@ -1333,7 +1345,7 @@ do
     end
     label()
     if plain(call(A.HasFullBrowseResults)) == false then
-      ask(function() A.RequestMoreBrowseResults() end)
+      C_Timer.After(0.3, function() if job == j then ask(function() A.RequestMoreBrowseResults() end) end end)
     elseif j.full then finish(true)
     else nextBatch() end
   end
@@ -1369,9 +1381,26 @@ do
     end
     return keys
   end
+  local looked = {}
   function GHN:CheckMyPrices()
     if job or not A or not atAuction() then return end
-    local keys = wantedKeys()
+    local when, me = lastAsked(), meKey()
+    local keys
+    if time() - (when[me] or 0) < OWN_WAIT then
+      -- Checked lately: only look up things that are new since then.
+      keys = {}
+      local seen = {}
+      for _, i in ipairs(bagList()) do
+        if not seen[i.id] and not looked[i.id] and not self:AuctionPrice(i.link) and #keys < 100 then
+          seen[i.id], looked[i.id] = true, true
+          local k = call(A.MakeItemKey, i.id, 0)
+          if k then keys[#keys + 1] = k end
+        end
+      end
+    else
+      keys = wantedKeys()
+      when[me] = time()
+    end
     if #keys == 0 then return end
     job = {seen = 0, fresh = {}, batches = {}}
     for i = 1, #keys, 100 do
@@ -1385,6 +1414,14 @@ do
   function GHN:ScanAllPrices()
     if job then finish(false) return end
     if not A or not atAuction() then return end
+    local when = lastAsked()
+    local ago = time() - (when.full or 0)
+    if ago < FULL_WAIT then
+      local wait = math.ceil((FULL_WAIT - ago) / 60)
+      say("You scanned everything " .. (ago < 60 and "just now" or math.floor(ago / 60) .. " min ago") .. ". Scanning again this soon can jam the auction house, so give it " .. wait .. " more " .. (wait == 1 and "minute." or "minutes."))
+      return
+    end
+    when.full = time()
     job = {seen = 0, fresh = {}, full = true}
     label()
     ask(function() A.SendBrowseQuery({searchString = "", sorts = SORTS, filters = {}, itemClassFilters = {}}) end)
@@ -1510,7 +1547,7 @@ do
         button:SetScript("OnEnter", function(self)
           GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()
           GameTooltip:AddLine("Gear Hunter prices", 1, .82, .2)
-          GameTooltip:AddLine("Your own things are checked by themselves each visit. This saves a price for everything for sale, so new loot shows one too. Takes a minute or two; click again to stop.", 1, 1, 1, true)
+          GameTooltip:AddLine("Your own things are checked by themselves, every half hour at most. This saves a price for everything for sale, so new loot shows one too. Takes a minute or two; click again to stop.", 1, 1, 1, true)
           GameTooltip:Show()
         end)
         button:SetScript("OnLeave", function() GameTooltip:Hide() end)

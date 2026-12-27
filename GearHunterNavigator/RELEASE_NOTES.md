@@ -3,6 +3,7 @@
 - Wanted in chat: when someone in trade or guild chat is looking for something crafted, you get a line with who's asking, which profession makes it, and which of your characters can. It plays a sound when one of them can. Click the name to whisper.
 - /ghwanted lists the last ones, so you can still find them after a reload or on another character.
 - Item tooltips say which profession makes the item and which of your characters can. It covers every Midnight recipe and older gear and decor.
+- Fixed: checking prices over and over could jam the auction house, so your own searches showed nothing. Your things are now checked every half hour at most, and a full scan every 15 minutes at most. If the auction house stops answering, the scan says so and gets out of the way.
 - Bigger glow on things to open or use: orange for open, blue for use, so they stand out in a full bag.
 - Open each character's profession window once, so Navigator knows which recipes they have. Turn it off in /ghsettings.
 

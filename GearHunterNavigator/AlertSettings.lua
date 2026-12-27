@@ -16,7 +16,7 @@ local OPTIONS = {
   {head = "Auction house"},
   {key = "auctionPrice", label = "Show auction prices on item tooltips", tip = "What it was going for the last time you were at an auction house.", default = true},
   {key = "auctionMark", label = "Mark what's worth auctioning in my bags", tip = "A small mark on things that should sell for 50 gold or more, and at least twice what a vendor pays. Gear is a long shot, so it isn't marked. /ghauction lists them.", default = true},
-  {key = "auctionCheck", label = "Check my things' prices at the auction house", tip = "Looks up what you're carrying each time you open an auction house.", default = true},
+  {key = "auctionCheck", label = "Check my things' prices at the auction house", tip = "Looks up what you're carrying when you open an auction house, every half hour at most.", default = true},
   {head = "Your characters", column = 2},
   {key = "itemCounts", label = "Show how many I own on item tooltips", tip = "Hover over an item to see how many each of your characters has in bags, bank and mail, plus the Warband bank.", default = true},
   {key = "altGear", label = "Tell me when another character has better gear for me", tip = "Only counts gear you could send over, not soulbound gear. /ghalts lists it.", default = true},
