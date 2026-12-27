@@ -1976,8 +1976,12 @@ do
     name:SetShadowColor(cr, cg, cb, .8); name:SetShadowOffset(0, -1)
     local sub = over:CreateFontString(nil, "OVERLAY"); sub:SetFont(font, 12, "OUTLINE")
     sub:SetPoint("TOP", name, "BOTTOM", 0, -2); sub:SetText("N  A  V  I  G  A  T  O  R"); sub:SetTextColor(cr, cg, cb)
+    if o.inline then -- a low title bar: all on one line
+      name:SetFont(font, 15, "OUTLINE"); name:ClearAllPoints(); name:SetPoint("TOPLEFT", a, "TOPLEFT", 12, -5)
+      sub:SetFont(font, 10, "OUTLINE"); sub:ClearAllPoints(); sub:SetPoint("BOTTOMLEFT", name, "BOTTOMRIGHT", 9, 1)
+    end
     show2.sub = sub
-    local line = over:CreateTexture(nil, "ARTWORK"); line:SetPoint("TOP", sub, "BOTTOM", 0, 2); line:SetSize(170, 16)
+    local line = over:CreateTexture(nil, "ARTWORK"); line:SetPoint("TOP", o.inline and name or sub, "BOTTOM", 0, 2); line:SetSize(170, 16)
     line:SetTexture(ART .. "MidnightGlow.tga"); line:SetBlendMode("ADD"); line:SetVertexColor(1, .8, .4, .9)
     local shine = over:CreateTexture(nil, "OVERLAY", nil, 7); shine:SetTexture("Interface\\Cooldown\\star4"); shine:SetBlendMode("ADD")
     shine:SetSize(46, 46); shine:SetPoint("CENTER", name, "LEFT", 0, 0); shine:SetAlpha(0)
@@ -2043,7 +2047,7 @@ do
       d:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     handle(0, 12, nil, o.top or 40, o.right or -44) -- along the top
-    handle(0, -28, 164, 34)     -- and the name
+    if not o.inline then handle(0, -28, 164, 34) end -- and the name
     place()
     local function size(v) GHN.db[o.key .. "Scale"] = v; a:SetScale(v); place(); if o.resized then o.resized() end end
     if o.fixed then grip:Hide() end
@@ -2063,7 +2067,7 @@ do
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local at = 0
     over:SetScript("OnUpdate", function(_, dt) at = (at + (dt or 0)) % 1000; halo:SetAlpha(.72 + .28 * math.sin(at * 1.9)); slides(dt or 0) end)
-    return {glow = glow, paintScene = paintScene, place = place}
+    return {glow = glow, paintScene = paintScene, place = place, scene = scene, scene2 = scene2}
   end
   local W -- the auction house's
   local tabs = {}
@@ -2415,7 +2419,7 @@ do
   -- the header: the map itself, its pins and your quests are untouched.
   local m = WorldMapFrame
   if m and m.BorderFrame and hooksecurefunc then
-    local MW, front, back
+    local MW, front, back, wall
     local function on() return GHN.db and GHN:AlertOption("mapLook") end
     local function can() -- the game locks some windows in a fight
       return not m.isMaximized and not (InCombatLockdown and InCombatLockdown() and m:IsProtected())
@@ -2427,13 +2431,16 @@ do
       if B.Tutorial then hide(B.Tutorial); B.Tutorial:EnableMouse(false) end
       local title = B.TitleContainer and B.TitleContainer.TitleText
       if title then title:SetTextColor(1, .79, .36) end
-      back:SetShown(not m.isMaximized)
+      -- With the big map, the scene fills the black on both sides.
+      wall:SetShown(m.isMaximized == true)
+      local level = m.BlackoutFrame and m.BlackoutFrame:GetFrameLevel() or 1
+      wall:SetFrameLevel(level + 1); back:SetFrameLevel(level + 4); back:Show()
     end
     local busy
-    local function nav() -- room for the name
+    local function nav() -- where the round picture was
       if busy or not MW or not on() or not m.NavBar or not m.TitleCanvasSpacerFrame then return end
       busy = true
-      m.NavBar:SetPoint("TOPLEFT", m.TitleCanvasSpacerFrame, "TOPLEFT", 186, -25)
+      m.NavBar:SetPoint("TOPLEFT", m.TitleCanvasSpacerFrame, "TOPLEFT", 10, -25)
       busy = false
     end
     local function dressMap()
@@ -2445,8 +2452,19 @@ do
         front:SetFrameStrata("HIGH"); front:SetFrameLevel(m.BorderFrame:GetFrameLevel() + 1)
         back:SetFrameStrata("LOW"); back:SetFrameLevel(5)
         front:EnableMouse(false); back:EnableMouse(false)
+        wall = CreateFrame("Frame", nil, UIParent)
+        wall:SetAllPoints(UIParent); wall:SetFrameStrata("LOW"); wall:EnableMouse(false); wall:Hide()
+        local w1, w2 = wall:CreateTexture(nil, "BACKGROUND", nil, -8), wall:CreateTexture(nil, "BACKGROUND", nil, -7)
+        for _, t in ipairs({w1, w2}) do t:SetAllPoints(); t:SetVertexColor(.6, .6, .66) end
+        wall:SetScript("OnUpdate", function()
+          if not MW then return end
+          local f1, f2 = MW.scene:GetTexture(), MW.scene2:GetTexture()
+          if f1 ~= w1.file then w1.file = f1; w1:SetTexture(f1) end
+          if f2 ~= w2.file then w2.file = f2; w2:SetTexture(f2) end
+          w2:SetAlpha(MW.scene2:GetAlpha())
+        end)
         fill(m, NAVY, TRIM, 2)
-        MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, fixed = true, top = 34, right = -70, can = can,
+        MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, fixed = true, inline = true, top = 34, right = -70, can = can,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, m) end end})
         if m.NavBar then hooksecurefunc(m.NavBar, "SetPoint", nav) end
         -- Let the scene show through behind the quest list.
@@ -2459,7 +2477,7 @@ do
     end
     local function go() GHN:Safe("World map look", dressMap) end
     m:HookScript("OnShow", go)
-    m:HookScript("OnHide", function() if front then front:Hide(); back:Hide() end end)
+    m:HookScript("OnHide", function() if front then front:Hide(); back:Hide(); wall:Hide() end end)
     for _, k in ipairs({"SynchronizeDisplayState", "Minimize", "Maximize"}) do if type(m[k]) == "function" then hooksecurefunc(m, k, go) end end
   end
 end

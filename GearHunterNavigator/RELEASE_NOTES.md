@@ -1,6 +1,7 @@
 # Gear Hunter Navigator v0.8.5
 
 - The world map and quest log have the Gear Hunter look: the ornate frame, the soft glow and a scene that changes as you go. Drag the top to move it, and it remembers the spot.
+- With the big map, the scene fills the black on both sides.
 - The map, its pins and your quests work the way they always did. Turn the look off in /ghsettings.
 - Priest scenes glow purple.
 
