@@ -2990,10 +2990,14 @@ do
             emblem:ClearAllPoints(); emblem:SetPoint("CENTER", -4 * q.size * math.sin(t), 4 * q.size * math.cos(t))
           end)
           -- Your guild's own design; a guild that never made one gets your faction's.
-          local function noDesign() -- "Horde" or "Alliance" when the guild has none
+          -- When the guild has none: which side the guild is on, then which side
+          -- your character is on. They can differ now that guilds take both.
+          local function noDesign()
             local info = C_GuildInfo and call(C_GuildInfo.GetGuildTabardInfo, "player")
             local side = plain((UnitFactionGroup("player")))
-            return not (info and info.emblemFileID) and (side == "Horde" or side == "Alliance") and side or nil
+            if (info and info.emblemFileID) or (side ~= "Horde" and side ~= "Alliance") then return nil end
+            local home = plain((call(GetGuildFactionGroup)))
+            return home == 0 and "Horde" or home == 1 and "Alliance" or side, side
           end
           local function design()
             local side = noDesign()
@@ -3066,7 +3070,7 @@ do
               for _, wait in ipairs({0, .4, 1.5}) do
                 C_Timer.After(wait, function() 
                   if not self:IsVisible() then return end
-                  local side = noDesign()
+                  local _, side = noDesign()
                   pcall(self.TryOn, self, "item:" .. (side == "Alliance" and 45574 or side == "Horde" and 45581 or 5976))
                 end)
               end
