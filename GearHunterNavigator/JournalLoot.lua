@@ -424,6 +424,35 @@ function GHN:CycleGearJournalType()
 end
 -- Verified ONLY from Blizzard's discovered entrance POIs for the mapped
 -- journal instance. An interior map ID alone is NOT an entrance coordinate.
+-- Every entrance WoW lists, by journal instance. Read once, when first needed:
+-- some raids (Nerub-ar Palace) only show on a neighboring zone's map.
+local entranceIndex
+local function anyEntrance(instanceID)
+  if not entranceIndex then
+    entranceIndex={}
+    local zone=Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+    local ok,maps=pcall(C_Map.GetMapChildrenInfo,946,nil,true)
+    for _,m in ipairs(ok and maps or {}) do
+      local good,list=pcall(C_EncounterJournal.GetDungeonEntrancesForMap,m.mapID)
+      for _,poi in ipairs(good and type(list)=="table" and list or {}) do
+        local x,y
+        if poi.position and poi.position.GetXY then
+          local fine,a,b=pcall(poi.position.GetXY,poi.position)
+          if fine then x,y=a,b end
+        end
+        local old=entranceIndex[poi.journalInstanceID]
+        -- One door shows on several maps. Use a zone map, and the one where
+        -- the door is nearest the middle: that's the zone it belongs to.
+        local score=x and y and math.max(math.abs(x-.5),math.abs(y-.5))+(m.mapType==zone and 0 or 1)
+        if score and x>=0 and x<=1 and y>=0 and y<=1 and (not old or score<old.score) then
+          entranceIndex[poi.journalInstanceID]={mapID=m.mapID,x=x,y=y,name=poi.name,score=score}
+        end
+      end
+    end
+  end
+  -- Return to Karazhan (860) is inside the old Karazhan (745).
+  return entranceIndex[instanceID] or (instanceID==860 and entranceIndex[745]) or nil
+end
 function GHN:FindGearEntrance(entry)
   if type(entry)~="table" or type(entry.instanceID)~="number" then return nil end
   if not (C_Map and type(C_Map.GetMapInfo)=="function" and C_EncounterJournal and
@@ -453,7 +482,7 @@ function GHN:FindGearEntrance(entry)
     if not valid or type(map)~="table" then break end
     id=map.parentMapID
   end
-  return nil
+  return anyEntrance(entry.instanceID)
 end
 function GHN:OpenGearEntrance()
   local entry=self.gearSource=="journal" and self.gearSelected

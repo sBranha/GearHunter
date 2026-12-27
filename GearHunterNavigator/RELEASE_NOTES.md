@@ -1,3 +1,10 @@
+# Gear Hunter Navigator v0.7.4
+
+- Mount Farm (on the Mounts page, in the This Week window, or /ghmounts): the mounts you're missing from raid, dungeon and world bosses, and which of your characters can still try this week.
+- It knows when a mount only drops on Heroic or Mythic, so a Normal kill doesn't count as your try. From Draenor on, each raid difficulty counts as its own try.
+- Click a mount to pin the way in. Log in to each character once to add it.
+- Map pins for raids and dungeons now land on the actual entrance. Some, like Nerub-ar Palace, used to land in the middle of the zone.
+
 # Gear Hunter Navigator v0.7.3
 
 - Professions for all your characters: the Professions window has a new All Characters view (/ghprof all). It shows who has knowledge points to spend and what's left to get this week: the weekly quest, finds and treatise.

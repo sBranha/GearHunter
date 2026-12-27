@@ -8,6 +8,10 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.7.4",title="Mount Farm for all your characters",items={
+        "Mount Farm lists the mounts you're missing from raid, dungeon and world bosses, and which of your characters can still try this week.",
+        "It knows when a mount only drops on Heroic or Mythic, so a Normal kill doesn't count as your try."},
+        how="Open the Mounts page and click Mount Farm, or type /ghmounts. Log in to each character once to add it. Click a mount for a map pin."},
     {version="0.7.3",title="Professions for all your characters",items={
         "The Professions window has a new All Characters view: who has knowledge points to spend, and what each profession still has to get this week.",
         "When a profession's trees are full it says so, instead of telling you to spend extra points.",

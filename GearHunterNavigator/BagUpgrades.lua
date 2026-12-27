@@ -838,6 +838,7 @@ do
         if key:lower() == gone:lower() or (c.name or ""):lower() == gone:lower() then 
           r.chars[key] = nil; hit = true
           if type(GHN.db.profWeekly) == "table" then GHN.db.profWeekly[key] = nil end
+          if type(GHN.db.mountLocks) == "table" then GHN.db.mountLocks[key] = nil end
         end
       end
       say(hit and ("Forgot " .. gone .. ".") or ("I don't have a character called " .. gone .. "."))

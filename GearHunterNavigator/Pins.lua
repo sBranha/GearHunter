@@ -173,7 +173,8 @@ end
 local instanceIndex
 local function findInstance(name)
   if type(name)~="string" or not (EJ_GetNumTiers and EJ_SelectTier and EJ_GetInstanceByIndex) then return nil end
-  local want=name:lower():gsub("[^%w]","")
+  -- "Freehold (Mythic)" is still Freehold.
+  local want=name:gsub("%s*%b()",""):lower():gsub("[^%w]","")
   if not instanceIndex then
     instanceIndex={}
     if C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn,"Blizzard_EncounterJournal") end
@@ -204,6 +205,8 @@ function GHN:LocateMount(mount,guide)
   -- Dungeon or raid drops: pin the entrance.
   for _,candidate in ipairs({f.zone,f.location,f.dungeon,f.raid}) do
     local inst=findInstance(candidate)
+    -- The middle of a dungeon's own map is not its door.
+    if inst and candidate==zone then zone=nil end
     if inst and self.FindGearEntrance then
       local e=self:FindGearEntrance(inst)
       if e then return {mapID=e.mapID,x=e.x,y=e.y,label=(e.name or inst.instanceName).." entrance"} end
