@@ -3293,12 +3293,26 @@ do
       end
     end
     -- A mailbox of your own people's beside the window. It sways, and while you
-    -- have mail, letters hop out of it. Click it for a whole burst.
+    -- have mail, letters hop out of it. Click it
+    -- for the next kind of mailbox; the one you stop on is remembered.
     local postbox
-    local BOXES = {Human = 199999, Dwarf = 199993, NightElf = 200004, Gnome = 199996, Draenei = 192464, Worgen = 305385, BloodElf = 199991,
-      Orc = 200007, Tauren = 200010, Troll = 200012, Scourge = 200014, Goblin = 307306, Pandaren = 522116, Nightborne = 1455386,
-      HighmountainTauren = 1253823, VoidElf = 6861008, LightforgedDraenei = 1689683, ZandalariTroll = 1674999, KulTiran = 1983460,
-      DarkIronDwarf = 199993, Vulpera = 2012204, MagharOrc = 944934, Mechagnome = 2984262, Dracthyr = 4221519, EarthenDwarf = 5151910}
+    local BOXES = {
+      {"Human", 199999}, {"Dwarf", 199993}, {"Night Elf", 200004}, {"Gnome", 199996}, {"Draenei", 192464}, {"Worgen", 305385},
+      {"Pandaren", 522116}, {"Orc", 200007}, {"Undead", 200014}, {"Tauren", 200010}, {"Troll", 200012}, {"Blood Elf", 199991},
+      {"Goblin", 307306}, {"Dalaran", 242720}, {"Northrend", 194956}, {"Northrend snow", 200002}, {"Wolvar", 200015}, {"Tuskarr", 195340},
+      {"Uldum", 510932}, {"Jinyu", 631020}, {"Mantid", 651301}, {"Alliance garrison", 944905}, {"Horde garrison", 944934},
+      {"Orc clans", 894240}, {"Draenor draenei", 1029006}, {"Druid", 1243526}, {"Val'sharah", 1096773}, {"Suramar", 1405577},
+      {"Nightfallen", 1455386}, {"Highmountain", 1253823}, {"Blue dragon", 1470668}, {"Lightforged", 1689683}, {"Kul Tiras", 1983460},
+      {"Zandalari", 1674999}, {"Voldun", 2055774}, {"Tortollan", 1992950}, {"Vulpera", 2012204}, {"Mechagon", 2984262}, {"Valkyr", 3022976},
+      {"Fae", 3036107}, {"Vampire", 3056530}, {"Vampire 2", 3220712}, {"Broker", 3386357}, {"Necrolord", 3592697},
+      {"Dragon Isles tuskarr", 3857168}, {"Dragon", 4221519}, {"Centaur", 4524377}, {"Reliquary", 4528485}, {"Explorers' League", 4535419},
+      {"Niffen", 5099933}, {"Earthen", 5151910}, {"Nerubian", 5201691}, {"Arathi", 5210677}, {"Undermine", 5689821}, {"Haranir", 6310377},
+      {"Silvermoon", 6009492}, {"Amani", 6163855}, {"Void Elf", 6861008}}
+    -- Which one your people start with.
+    local MINE = {Human = "Human", Dwarf = "Dwarf", NightElf = "Night Elf", Gnome = "Gnome", Draenei = "Draenei", Worgen = "Worgen", Pandaren = "Pandaren",
+      Orc = "Orc", Scourge = "Undead", Tauren = "Tauren", Troll = "Troll", BloodElf = "Blood Elf", Goblin = "Goblin", Nightborne = "Nightfallen",
+      HighmountainTauren = "Highmountain", VoidElf = "Void Elf", LightforgedDraenei = "Lightforged", ZandalariTroll = "Zandalari", KulTiran = "Kul Tiras",
+      DarkIronDwarf = "Dwarf", Vulpera = "Vulpera", MagharOrc = "Orc clans", Mechagnome = "Mechagon", Dracthyr = "Dragon", EarthenDwarf = "Earthen"}
     local function buildPostbox(a, letter)
       local ok, m = pcall(CreateFrame, "PlayerModel", "GearHunterPostbox", a)
       if not ok or not m then return end
@@ -3316,12 +3330,19 @@ do
         local side = letter and letter:IsShown() and letter or a -- the letter you open takes its place, so it steps over
         self:SetSize(200 * spot.size * k, 280 * spot.size * k)
         self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", spot.x * k, spot.y * k)
-        if note then note:SetText(("%d, %d, %.2f, %d"):format(spot.x, spot.y, spot.size, spot.turn)) end
+        if note then note:SetText(("%s\n%d, %d, %.2f, %d"):format(self.what or "", spot.x, spot.y, spot.size, spot.turn)) end
       end
       function m:Load()
-        local _, race = UnitRace("player")
-        local id = BOXES[plain(race) or ""] or (UnitFactionGroup("player") == "Horde" and BOXES.Orc or BOXES.Human)
-        pcall(self.SetModel, self, id); pcall(self.SetPosition, self, self.px, self.py, self.pz)
+        local n = GHN.db.postbox -- the one you picked
+        if not BOXES[n or 0] then
+          local _, race = UnitRace("player")
+          local want = MINE[plain(race) or ""] or (UnitFactionGroup("player") == "Horde" and "Orc" or "Human")
+          for k, b in ipairs(BOXES) do if b[1] == want then n = k end end
+        end
+        self.at, self.what = n, ("%s, %d of %d"):format(BOXES[n][1], n, #BOXES)
+        pcall(self.SetModel, self, BOXES[n][2]); pcall(self.SetPosition, self, self.px, self.py, self.pz)
+        pcall(self.SetModelScale, self, .86) -- so nothing touches the edge
+        self:Fit()
       end
       local letters, now, nextOne, spin = {}, 0, 1, 0
       for n = 1, 6 do
@@ -3364,9 +3385,10 @@ do
         end
       end)
       m:EnableMouse(true)
-      m:SetScript("OnMouseUp", function(self)
+      m:SetScript("OnMouseUp", function(self, b)
         if self.dragged then return end
-        spin = 1.2
+        GHN.db.postbox = ((self.at or 1) - 1 + (b == "RightButton" and -1 or 1)) % #BOXES + 1
+        self:Load(); spin = 1.2
         for n = 1, 5 do C_Timer.After(n * .12, hop) end
       end)
       if ARRANGING then
