@@ -2055,7 +2055,7 @@ do
       self:SetScript("OnUpdate", function()
         local px = UIParent:GetEffectiveScale()
         local x = GetCursorPosition() - (a:GetLeft() or 0) * a:GetEffectiveScale()
-        local most = math.min(2, UIParent:GetHeight() * .92 / a:GetHeight(), UIParent:GetWidth() * .97 / a:GetWidth())
+        local most = math.min(2, UIParent:GetHeight() * .92 / (o.tall and o.tall() or a:GetHeight()), UIParent:GetWidth() * .97 / a:GetWidth())
         size(math.max(.8, math.min(most, x / (a:GetWidth() * px))))
       end)
     end)
@@ -2769,6 +2769,98 @@ do
       panel:SetHeight(top + (shown > 0 and shown * CELL + 8 or 0))
     end
 
+    -- The bank window itself, in the same clothes. Only paint, and the tabs
+    -- down the side move out past the frame.
+    local BW, pages = nil, {}
+    local function press(b, dark) -- a button in our colors
+      if not b or done[b] then return end
+      done[b] = true
+      for _, k in ipairs({"Left", "Middle", "Center", "Right", "LeftActive", "MiddleActive", "RightActive"}) do hide(b[k]) end
+      local bg = fill(b, dark and DARK or BLUE, TRIM, 1, 0, dark and 0 or -1, 0, dark and 0 or 1)
+      if dark then pages[b] = {bg = bg, halo = BW.glow(b, 20, .8)}
+      else
+        b:HookScript("OnEnter", function() bg:SetColorTexture(.075, .38, .65, 1) end)
+        b:HookScript("OnLeave", function() bg:SetColorTexture(unpack(BLUE)) end)
+      end
+    end
+    local function sideTabs()
+      local b = bank()
+      if not BW or not b or not b.bankTabPool then return end
+      local number = {}
+      for _, t in ipairs(tabsOf(kindOf(b))) do number[t.id] = t.n end
+      local function out(tab)
+        local p, rel, rp, x, y = tab:GetPoint()
+        if rel == b and p == "TOPLEFT" then tab:SetPoint(p, rel, rp, 25, y or -25) end
+        if not done[tab] then
+          done[tab] = true
+          hide(tab.Border)
+          fill(tab, DARK, TRIM, 1, -2, 2, 2, -2)
+        end
+      end
+      for x, y in b.bankTabPool:EnumerateActive() do
+        local tab = type(x) == "table" and x or y
+        out(tab)
+        if not tab.GHNText then
+          tab.GHNText = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge"); tab.GHNText:SetTextColor(1, .82, .34)
+          tab.GHNText:SetShadowColor(0, 0, 0, 1); tab.GHNText:SetShadowOffset(1, -1)
+        end
+        -- No picture picked for it: the number stands in for the "?".
+        local n = tab.tabData and number[tab.tabData.ID]
+        local plainIcon = tab.Icon and (tab.Icon:GetTexture() == 134400 or tostring(tab.Icon:GetTexture() or ""):lower():find("questionmark"))
+        tab.Icon:SetAlpha(plainIcon and 0 or 1)
+        tab.GHNText:SetText(n or "")
+        tab.GHNText:SetFontObject(plainIcon and "GameFontNormalHuge" or "GameFontNormalSmall")
+        tab.GHNText:SetTextColor(1, .82, .34)
+        tab.GHNText:ClearAllPoints()
+        if plainIcon then tab.GHNText:SetPoint("CENTER") else tab.GHNText:SetPoint("BOTTOMRIGHT", -1, 2) end
+      end
+      if b.PurchaseTab then out(b.PurchaseTab) end
+    end
+    local function dressBank()
+      local a, b = BankFrame, bank()
+      if not a or not b or not GHN.db or not GHN:AlertOption("bankLook") then return end
+      if not BW then
+        for _, k in ipairs({"NineSlice", "Bg", "TopTileStreaks", "PortraitContainer", "portrait", "Background"}) do hide(a[k]) end
+        hide(b.NineSlice); hide(b.EdgeShadows)
+        fill(a, NAVY, TRIM, 2)
+        BW = window(a, {key = "bankWin", scale = 1, wide = 660, inline = true, top = 34,
+          tall = function() return a:GetHeight() + 58 + (panel and panel:IsShown() and panel:GetHeight() or 0) end,
+          home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
+        a:SetScale(tonumber(GHN.db.bankWinScale) or 1)
+        local title = a.TitleContainer and a.TitleContainer.TitleText
+        if title then title:SetTextColor(1, .79, .36) end
+        local box = a.BankItemSearchBox
+        if box then hide(box.Left); hide(box.Middle); hide(box.Right); fill(box, {.01, .02, .035, 1}, STEEL, 1, -5, 0, 0, 0) end
+        if a.TabSystem then
+          a.TabSystem:ClearAllPoints(); a.TabSystem:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 14, -20)
+          for _, tab in ipairs({a.TabSystem:GetChildren()}) do press(tab, true) end
+        end
+        if b.AutoDepositFrame then press(b.AutoDepositFrame.DepositButton) end
+        if b.MoneyFrame then press(b.MoneyFrame.WithdrawButton); press(b.MoneyFrame.DepositButton) end
+        if b.TabSettingsMenu then
+          b.TabSettingsMenu:HookScript("OnShow", function(self) self:ClearAllPoints(); self:SetPoint("TOPLEFT", b, "TOPRIGHT", 66, 5) end)
+        end
+        if type(b.RefreshBankTabs) == "function" then hooksecurefunc(b, "RefreshBankTabs", function() GHN:Safe("Bank look", sideTabs) end) end
+        local t = 0
+        local watch = CreateFrame("Frame", nil, a)
+        watch:SetScript("OnUpdate", function(_, dt)
+          t = t + (dt or 0)
+          if t < .15 then return end
+          t = 0
+          for tab, q in pairs(pages) do
+            local on = tab.LeftActive and tab.LeftActive:IsShown()
+            q.bg:SetColorTexture(unpack(on and BLUE or DARK)); q.halo:SetShown(on == true)
+          end
+        end)
+      end
+      if panel and not panel.dressed then
+        panel.dressed = true
+        panel:ClearAllPoints(); panel:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 0, -62)
+        BW.glow(panel, 30, .7)
+      end
+      BW.paintScene(); BW.place(); sideTabs()
+    end
+
     local bev = CreateFrame("Frame")
     for _, e in ipairs({"BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BAG_UPDATE_DELAYED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "PLAYERBANKSLOTS_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
     bev:SetScript("OnEvent", function(_, e)
@@ -2784,6 +2876,7 @@ do
             if not panel and BankFrame then build(BankFrame) end
             if panel then panel:Show(); panel.stale = true end
           end)
+          GHN:Safe("Bank look", dressBank)
         end)
       elseif panel then panel.stale = true end
     end)

@@ -11,6 +11,7 @@ GH.supportReleases={
     {version="0.8.6",title="Bank by expansion",items={
         "A list under your bank and Warband bank shows how much you have from each expansion. Click one to see just those things.",
         "Take out pulls a whole expansion into your bags. Click one thing to take only that.",
+        "The bank window has the Gear Hunter look. Move it by the top and resize it by the corner.",
         "Drag the corner of the world map to make it any size."},
         how="Open your bank. Turn it off in /ghsettings."},
     {version="0.8.5",title="World map",items={
