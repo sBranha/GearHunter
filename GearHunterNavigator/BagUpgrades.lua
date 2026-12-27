@@ -1284,21 +1284,26 @@ do
     return GHN.db.auctionAsked
   end
   local function meKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
+  -- The Buy page opens on your favorites and has to stay that way. A lookup
+  -- borrows that list, so when it's done, or you come back to the page, your
+  -- favorites go back in it.
+  local borrowed = false
+  local function onBuy() return AuctionHouseFrame and AuctionHouseFrame.SearchBar and AuctionHouseFrame.SearchBar:IsShown() end
+  local function favorites()
+    if not borrowed or job or not atAuction() or not onBuy() then return end
+    borrowed = false
+    local bar = AuctionHouseFrame.SearchBar
+    local typed = bar.SearchBox and plain(call(bar.SearchBox.GetText, bar.SearchBox)) or ""
+    if typed == "" and plain(call(A.HasFavorites)) and bar.FavoritesSearchButton then
+      pcall(bar.FavoritesSearchButton.Click, bar.FavoritesSearchButton)
+    end
+  end
   local function finish(ok, busy)
     local j = job
     job = nil
     label()
     if not j then return end
-    -- The lookup used the list on screen, so put your favorites back in it.
-    if ok and atAuction() then
-      C_Timer.After(0.6, function()
-        local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
-        local typed = bar and bar.SearchBox and plain(call(bar.SearchBox.GetText, bar.SearchBox))
-        if not job and atAuction() and bar and bar:IsShown() and (typed or "") == "" and plain(call(A.HasFavorites)) and bar.FavoritesSearchButton then
-          pcall(bar.FavoritesSearchButton.Click, bar.FavoritesSearchButton)
-        end
-      end)
-    end
+    if favorites then favorites() end
     if busy and j.full then
       say("The auction house isn't answering right now, so I stopped. " .. (j.seen > 0 and "Saved the " .. j.seen .. " prices found so far. " or "") .. "Give it a minute before you try again.")
     end
@@ -1330,7 +1335,7 @@ do
       C_Timer.After(0.25, function() if job == j then ask(fn, (tries or 0) + 1) end end)
       return
     end
-    mine = true
+    mine, borrowed = true, true
     local ok = pcall(fn)
     mine = false
     if not ok then finish(false) return end
@@ -1439,7 +1444,7 @@ do
   -- You searching for something always wins over a price check.
   if A and hooksecurefunc then
     for _, fn in ipairs({"SendBrowseQuery", "SearchForItemKeys", "SearchForFavorites"}) do
-      if A[fn] then hooksecurefunc(A, fn, function() if job and not mine then finish(false) end end) end
+      if A[fn] then hooksecurefunc(A, fn, function() if not mine then borrowed = false; if job then finish(false) end end end) end
     end
   end
 
@@ -1546,7 +1551,7 @@ do
   local ev = CreateFrame("Frame")
   for _, e in ipairs({"AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
     "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_BROWSE_FAILURE", "BAG_UPDATE_DELAYED"}) do pcall(ev.RegisterEvent, ev, e) end
-  local queued
+  local queued, paged
   ev:SetScript("OnEvent", function(_, e, added)
     if e == "AUCTION_HOUSE_SHOW" then
       if not button and AuctionHouseFrame then
@@ -1558,13 +1563,30 @@ do
         button:SetScript("OnEnter", function(self)
           GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()
           GameTooltip:AddLine("Gear Hunter prices", 1, .82, .2)
-          GameTooltip:AddLine("Your own things are checked by themselves, every half hour at most. This saves a price for everything for sale, so new loot shows one too. Takes a minute or two; click again to stop.", 1, 1, 1, true)
+          GameTooltip:AddLine("Your own things are checked by themselves when you open the Sell page. This saves a price for everything for sale, so new loot shows one too. Takes a minute or two; click again to stop.", 1, 1, 1, true)
           GameTooltip:Show()
         end)
         button:SetScript("OnLeave", function() GameTooltip:Hide() end)
       end
       label()
-      if opt("auctionCheck") then C_Timer.After(1.5, function() GHN:Safe("Auction prices", function() GHN:CheckMyPrices() end) end) end
+      borrowed = false
+      if not paged and AuctionHouseFrame and AuctionHouseFrame.SetDisplayMode then
+        paged = true
+        hooksecurefunc(AuctionHouseFrame, "SetDisplayMode", function()
+          C_Timer.After(0.1, function()
+            GHN:Safe("Auction prices", function()
+              if not atAuction() then return end
+              if onBuy() then
+                if job and not job.full then finish(false) end
+                favorites()
+              elseif not job and opt("auctionCheck") then
+                -- On the Sell page nobody is looking at the Buy list.
+                GHN:CheckMyPrices()
+              end
+            end)
+          end)
+        end)
+      end
     elseif e == "AUCTION_HOUSE_CLOSED" then
       if job then finish(false) end
     elseif e == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
@@ -1850,17 +1872,61 @@ do
     if col then return col.r, col.g, col.b end
     return .52, .81, 1
   end
+  local glowing = {} -- everything that takes the color of the scene
   local function glow(f, spread, alpha)
     local t = f:CreateTexture(nil, "BACKGROUND", nil, -8)
     t:SetPoint("TOPLEFT", -spread, spread); t:SetPoint("BOTTOMRIGHT", spread, -spread)
     t:SetTexture(ART .. "MidnightButtonHalo.tga"); t:SetBlendMode("ADD")
     local cr, cg, cb = classColor()
     t:SetVertexColor(cr, cg, cb, alpha)
+    glowing[#glowing + 1] = {t = t, a = alpha}
     return t
   end
-  local scene
+  local scene, scene2
+  -- The slideshow: your own scene first, then every spec's in turn.
+  local SPECS = {71, 72, 73, 65, 66, 70, 253, 254, 255, 259, 260, 261, 256, 257, 258, 250, 251, 252, 262, 263, 264, 62, 63, 64, 265, 266, 267,
+    268, 269, 270, 102, 103, 104, 105, 577, 581, 1480, 1467, 1468, 1473}
+  local HOLD, FADE = 20, 3
+  local show2 = {t = 0, order = {}, at = 0}
+  local function tintAll(cr, cg, cb)
+    for _, g in ipairs(glowing) do g.t:SetVertexColor(cr, cg, cb, g.a) end
+    if show2.sub then show2.sub:SetTextColor(cr, cg, cb) end
+  end
+  local function nextScene()
+    if #show2.order == 0 then
+      for i, v in ipairs(SPECS) do show2.order[i] = v end
+      for i = #show2.order, 2, -1 do local k = math.random(i); show2.order[i], show2.order[k] = show2.order[k], show2.order[i] end
+    end
+    local spec = table.remove(show2.order)
+    local side = UnitFactionGroup("player") == "Horde" and "Horde" or "Alliance"
+    local ok, class = pcall(function() return (select(6, GetSpecializationInfoByID(spec))) end)
+    local col = ok and class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    return "Interface\\AddOns\\GearHunterNavigator\\Art\\Scenes\\" .. spec .. "\\" .. side .. ".blp", col and {col.r, col.g, col.b}
+  end
+  local function slides(dt)
+    if not scene or not scene:IsShown() or not GHN:AlertOption("auctionSlides") then return end
+    show2.t = show2.t + dt
+    if show2.t < HOLD then return end
+    if not show2.file then
+      show2.file, show2.to = nextScene()
+      show2.from = show2.color or {classColor()}
+      show2.to = show2.to or show2.from
+      scene2:SetTexture(show2.file); scene2:SetAlpha(0); scene2:Show()
+    end
+    local k = math.min(1, (show2.t - HOLD) / FADE)
+    scene2:SetAlpha(k)
+    local a, b = show2.from, show2.to
+    tintAll(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k)
+    if k >= 1 then
+      scene:SetTexture(show2.file); scene2:SetAlpha(0)
+      show2.color, show2.file, show2.t = show2.to, nil, 0
+    end
+  end
   local function paintScene()
     if not scene then return end
+    show2.t, show2.file, show2.color = 0, nil, nil
+    scene2:SetAlpha(0)
+    tintAll(classColor())
     local GH = GHN.GearEngine
     local ok, image = pcall(function() return GH and GH.GetCharacterScene and (GH:GetCharacterScene()) end)
     if ok and image then
@@ -1872,8 +1938,10 @@ do
     local cr, cg, cb = classColor()
     scene = a:CreateTexture(nil, "BACKGROUND", nil, -7)
     scene:SetPoint("TOPLEFT", 2, -2); scene:SetPoint("BOTTOMRIGHT", -2, 2)
+    scene2 = a:CreateTexture(nil, "BACKGROUND", nil, -6)
+    scene2:SetAllPoints(scene); scene2:SetVertexColor(.8, .8, .85, 1); scene2:SetAlpha(0)
     -- Darker at the top, so the name and the search row read well.
-    local shade = a:CreateTexture(nil, "BACKGROUND", nil, -6)
+    local shade = a:CreateTexture(nil, "BACKGROUND", nil, -5)
     shade:SetPoint("TOPLEFT", 2, -2); shade:SetPoint("TOPRIGHT", -2, -2); shade:SetHeight(110)
     shade:SetColorTexture(1, 1, 1, 1)
     if shade.SetGradient and CreateColor then shade:SetGradient("VERTICAL", CreateColor(0, .01, .03, .1), CreateColor(0, .01, .03, .88)) else shade:SetColorTexture(0, .01, .03, .5) end
@@ -1884,6 +1952,7 @@ do
     local halo = over:CreateTexture(nil, "BACKGROUND")
     halo:SetPoint("TOPLEFT", -20, 20); halo:SetPoint("BOTTOMRIGHT", 20, -20)
     halo:SetTexture(ART .. "ReferenceBlueGlow.tga"); halo:SetBlendMode("ADD"); halo:SetDesaturated(true); halo:SetVertexColor(cr, cg, cb, 1)
+    glowing[#glowing + 1] = {t = halo, a = 1}
     local edge = over:CreateTexture(nil, "BORDER"); edge:SetAllPoints(); edge:SetTexture(ART .. "ReferenceOrnateBorder.tga")
 
     -- The name, with a light that runs across it.
@@ -1893,6 +1962,7 @@ do
     name:SetShadowColor(cr, cg, cb, .8); name:SetShadowOffset(0, -1)
     local sub = over:CreateFontString(nil, "OVERLAY"); sub:SetFont(font, 12, "OUTLINE")
     sub:SetPoint("TOP", name, "BOTTOM", 0, -2); sub:SetText("N  A  V  I  G  A  T  O  R"); sub:SetTextColor(cr, cg, cb)
+    show2.sub = sub
     local line = over:CreateTexture(nil, "ARTWORK"); line:SetPoint("TOP", sub, "BOTTOM", 0, 2); line:SetSize(170, 16)
     line:SetTexture(ART .. "MidnightGlow.tga"); line:SetBlendMode("ADD"); line:SetVertexColor(1, .8, .4, .9)
     local shine = over:CreateTexture(nil, "OVERLAY", nil, 7); shine:SetTexture("Interface\\Cooldown\\star4"); shine:SetBlendMode("ADD")
@@ -1906,8 +1976,9 @@ do
 
     -- Sparks in your class color, drifting up behind the lists.
     for i = 1, 14 do
-      local sp = a:CreateTexture(nil, "BACKGROUND", nil, -5)
+      local sp = a:CreateTexture(nil, "BACKGROUND", nil, -4)
       sp:SetTexture("Interface\\Cooldown\\star4"); sp:SetBlendMode("ADD"); sp:SetVertexColor(cr, cg, cb, 1)
+      glowing[#glowing + 1] = {t = sp, a = 1}
       local size = 10 + (i * 7) % 15
       sp:SetSize(size, size); sp:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", 20 + (i * 137) % 750, 10 + (i * 53) % 130); sp:SetAlpha(0)
       local g = sp:CreateAnimationGroup(); g:SetLooping("REPEAT")
@@ -1939,7 +2010,7 @@ do
     grip:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine("Drag to make it bigger or smaller"); GameTooltip:AddLine("Right-click for the usual size", 1, 1, 1); GameTooltip:Show() end)
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local at = 0
-    over:SetScript("OnUpdate", function(_, dt) at = (at + (dt or 0)) % 1000; halo:SetAlpha(.72 + .28 * math.sin(at * 1.9)) end)
+    over:SetScript("OnUpdate", function(_, dt) at = (at + (dt or 0)) % 1000; halo:SetAlpha(.72 + .28 * math.sin(at * 1.9)); slides(dt or 0) end)
   end
   local tabs = {}
   local function paintTabs()
