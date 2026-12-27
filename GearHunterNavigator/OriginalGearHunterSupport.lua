@@ -8,13 +8,16 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
-    {version="0.8.6",title="Bank by expansion",items={
+    {version="0.8.6",title="Banks, mailbox and minimap",items={
+        "The guild bank has your guild's name in gold, who is online, your emblem, and your own character in the guild's tabard. Click them for a surprise.",
+        "Open your bank and it shows any upgrade in it or the Warband bank that this character can wear. Take it out with one click.",
+        "The mailbox has the look too, with your side's own mailbox on top.",
         "A list under your bank and Warband bank shows how much you have from each expansion. Click one to see just those things.",
         "Take out pulls a whole expansion into your bags. Click one thing to take only that.",
         "The bank window has the Gear Hunter look. Move it by the top and resize it by the corner.",
         "The minimap is square now. Drag its frame to move it and its corner to resize it. Its little buttons are in a drawer on the side.",
         "Drag the corner of the world map to make it any size."},
-        how="Open your bank. Turn it off in /ghsettings."},
+        how="Open your bank, guild bank or mail. Turn any of it off in /ghsettings."},
     {version="0.8.5",title="World map",items={
         "The world map and quest log have the Gear Hunter look, with the frame, the glow and scenes that change as you go.",
         "Drag the top to move it. It remembers the spot.",
