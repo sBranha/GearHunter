@@ -3304,16 +3304,14 @@ do
       local spot = BOXES[plain((UnitFactionGroup("player"))) or ""] or BOXES.Alliance
       m.own = .75 -- like the guild bank's character: the space it fills changes, its scale doesn't
       m:SetIgnoreParentScale(true); m:SetScale(m.own)
-      local SIDE = 90
       -- At the very back: the window covers whatever overlaps it.
       if a:GetFrameLevel() < 12 then a:SetFrameLevel(12) end
       m:SetFrameLevel(a:GetFrameLevel() - 10)
       function m:Fit()
         local k = a:GetEffectiveScale() / self.own
-        -- SIDE is room to spare on the left and right, which takes no clicks.
-        self:SetSize((200 + 2 * SIDE) * k, 280 * k)
-        self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", a, "BOTTOMRIGHT", (spot.x - SIDE) * k, spot.y * k)
-        self:SetHitRectInsets((SIDE + 25) * k, (SIDE + 25) * k, 0, 0)
+        self:SetSize(200 * k, 280 * k) -- a wider space draws it bigger and cuts off the top
+        self:ClearAllPoints(); self:SetPoint("BOTTOMLEFT", a, "BOTTOMRIGHT", spot.x * k, spot.y * k)
+        self:SetHitRectInsets(25 * k, 25 * k, 0, 0)
       end
       function m:Load()
         pcall(self.SetModel, self, spot.model); pcall(self.SetPosition, self, 0, 0, 0)
