@@ -3066,6 +3066,12 @@ do
         stand(crest, "crestSpot", {x = 4, y = 12, size = 1}, "TOPLEFT", 84, 84, function(q)
           c:SetSize(84 * 256 / 180 * q.size, 84 * 256 / 180 * q.size); c:SetRotation(math.rad(q.turn or 0))
         end)
+        local X = a.CloseButton
+        if X then
+          local w, h = X:GetSize()
+          X:SetFrameLevel(a:GetFrameLevel() + 440)
+          stand(X, "closeSpot", {x = math.floor(a:GetWidth() - w + 2.5), y = math.floor(1.5 - h), size = 1}, "TOPLEFT", w, h)
+        end
         a:SetClampRectInsets(-310, 0, 124, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
