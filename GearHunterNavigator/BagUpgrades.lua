@@ -2928,7 +2928,7 @@ do
         for _, x in ipairs({a:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
         hide(a.NineSlice); if a.Emblem then hide(a.Emblem.Left); hide(a.Emblem.Right) end
         fill(a, NAVY, TRIM, 2)
-        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34, crown = 84,
+        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34, crown = 110,
           tall = function() return a:GetHeight() + 58 end,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
         a:SetScale(tonumber(GHN.db.guildBankScale) or 1)
@@ -2937,28 +2937,52 @@ do
         local guild = plain((call(GetGuildInfo, "player")))
         title:SetText(guild or "Guild Bank"); title:SetTextColor(1, .82, .34)
         title:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 17, "OUTLINE")
-        -- Your guild's tabard in the middle on its own, and its name to the
-        -- right of it.
+        -- In the middle, your own character from the waist up in your guild's
+        -- tabard. Until the game has drawn it (or if it can't), your guild's
+        -- color and emblem in a shield. The guild's name goes to the right.
         local first = GuildBankEmblemBackgroundUL
         if a.Emblem and first then
           a.Emblem:SetFrameLevel(a:GetFrameLevel() + 6)
-          first:ClearAllPoints(); first:SetPoint("BOTTOMLEFT", a, "TOP", -40, 42) -- the top half of an 80 by 60 picture
+          for _, x in ipairs({a.Emblem:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
+          local shield = CreateFrame("Frame", nil, a.Emblem)
+          shield:SetSize(96, 96); shield:SetPoint("BOTTOM", a, "TOP", 0, 10)
+          local cloth = shield:CreateTexture(nil, "BACKGROUND"); cloth:SetAllPoints(); cloth:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); cloth:SetTexCoord(.5, 1, 0, 1)
+          local emblem = shield:CreateTexture(nil, "BORDER"); emblem:SetSize(50, 50); emblem:SetPoint("CENTER", 0, 4)
+          local rim = shield:CreateTexture(nil, "ARTWORK"); rim:SetAllPoints(); rim:SetTexture("Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\IllidariVengeance.tga"); rim:SetTexCoord(0, .5, 0, 1)
+          if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
+          local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
+          if made and me and me.TryOn then
+            me:SetSize(210, 118); me:SetPoint("BOTTOM", a, "TOP", 0, 4); me:SetFrameLevel(a:GetFrameLevel() + 6)
+            function me:Pose()
+              pcall(self.SetSheathed, self, true, true) -- empty hands
+              pcall(self.SetPortraitZoom, self, .5)
+              pcall(self.FreezeAnimation, self, 68, 0, 900) -- the cheer, held with the arms out
+            end
+            me:SetScript("OnModelLoaded", function(self)
+              if self.dressed then self:Pose(); return end
+              self.dressed = true
+              pcall(self.TryOn, self, "item:5976") -- the Guild Tabard, which carries your own guild's design
+              self:Pose(); shield:Hide()
+            end)
+            function me:Draw() self.dressed = nil; pcall(self.SetUnit, self, "player") end
+            me:SetScript("OnShow", me.Draw); me:Draw()
+          end
           title:SetText("")
           local name = a.Emblem:CreateFontString(nil, "OVERLAY")
-          local size, room = 30, a:GetWidth() / 2 - 80
+          local size, room = 30, a:GetWidth() / 2 - 105
           repeat
             name:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "OUTLINE"); name:SetText(guild or "")
             size = size - 2
           until size < 14 or name:GetStringWidth() <= room
           name:SetTextColor(1, .82, .34); name:SetShadowColor(0, 0, 0, 1); name:SetShadowOffset(1, -2)
-          name:SetPoint("CENTER", a, "TOP", 40 + (a:GetWidth() / 2 - 40) / 2, 46)
+          name:SetPoint("CENTER", a, "TOP", 85 + (a:GetWidth() / 2 - 85) / 2, 46)
         end
         -- Far left, the crest from gearhunter.net (kept under an old art name:
         -- the game only finds new files after a full restart).
         local crest = CreateFrame("Frame", nil, a)
         crest:SetSize(84, 84); crest:SetPoint("BOTTOMLEFT", a, "TOPLEFT", 4, 12); crest:SetFrameLevel(a:GetFrameLevel() + 410)
         local c = crest:CreateTexture(nil, "ARTWORK"); c:SetAllPoints(); c:SetTexture(ART .. "MidnightEdgeAura.tga")
-        a:SetClampRectInsets(0, 0, 100, 0)
+        a:SetClampRectInsets(0, 0, 124, 0)
         for n = 1, 7 do
           local col = a["Column" .. n]
           if col then
