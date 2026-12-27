@@ -2952,7 +2952,33 @@ do
           if SetLargeGuildTabardTextures then pcall(SetLargeGuildTabardTextures, "player", emblem, cloth) end
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
-            me:SetSize(270, 420); me:SetPoint("BOTTOMRIGHT", a, "BOTTOMLEFT", 10, -10); me:SetFrameLevel(a:GetFrameLevel() + 6)
+            me:SetFrameLevel(a:GetFrameLevel() + 420)
+            -- Where he stands, from the window's bottom left corner, and his size.
+            local spot = {x = -260, y = -10, size = 1}
+            -- TEMPORARY, until the spot is picked: drag him to move him, roll
+            -- the wheel to resize him. The numbers under him go in the line above.
+            local arranging = true
+            local note = me:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); note:SetPoint("TOP", me, "BOTTOM", 0, -2)
+            local function stand()
+              local q = arranging and GHN.db.tabardSpot or spot
+              me:SetSize(270 * q.size, 420 * q.size)
+              me:ClearAllPoints(); me:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", q.x, q.y)
+              note:SetText(arranging and ("Drag me   %d, %d, %.2f"):format(q.x, q.y, q.size) or "")
+            end
+            if arranging then
+              GHN.db.tabardSpot = GHN.db.tabardSpot or {x = spot.x, y = spot.y, size = spot.size}
+              local q = GHN.db.tabardSpot
+              me:SetMovable(true); me:EnableMouse(true); me:EnableMouseWheel(true); me:RegisterForDrag("LeftButton")
+              me:SetScript("OnDragStart", function(self) self:StartMoving() end)
+              me:SetScript("OnDragStop", function(self)
+                self:StopMovingOrSizing(); self:SetUserPlaced(false)
+                local x, y, ax, ay = self:GetLeft(), self:GetBottom(), a:GetLeft(), a:GetBottom()
+                if x and y and ax and ay then q.x, q.y = math.floor(x - ax + .5), math.floor(y - ay + .5) end
+                stand()
+              end)
+              me:SetScript("OnMouseWheel", function(_, d) q.size = math.max(.3, math.min(2, q.size + d * .05)); stand() end)
+            end
+            stand()
             -- The game has no thumbs-up move, so they wave: when you open the
             -- bank, and again now and then.
             function me:Wave() self.rest = nil; pcall(self.SetAnimation, self, 67) end
