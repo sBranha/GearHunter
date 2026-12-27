@@ -1807,3 +1807,97 @@ do
     end
   end)
 end
+
+-- ================================================ auction house look ==
+-- The auction house window in Gear Hunter's colors: navy panels, gold trim,
+-- blue buttons. Only paint: nothing moves and no button works differently.
+do
+  local NAVY, PANEL, TRIM, STEEL, BLUE, DARK, GOLD = {.018, .034, .056, .985}, {.029, .053, .079, .98}, {1, .79, .36, .95}, {.34, .56, .73, .6},
+    {.045, .24, .46, 1}, {.065, .105, .155, 1}, {.42, .27, .06, 1}
+  local done = {}
+  local function hide(o) if type(o) == "table" and o.SetAlpha then o:SetAlpha(0) end end
+  -- A flat fill behind the frame's own content, with a thin line around it.
+  local function fill(f, color, line, thick, l, t, r, b)
+    local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    bg:SetPoint("TOPLEFT", l or 0, t or 0); bg:SetPoint("BOTTOMRIGHT", r or 0, b or 0)
+    bg:SetColorTexture(unpack(color))
+    thick = thick or 1
+    for i = 1, 4 do
+      local e = f:CreateTexture(nil, "BORDER", nil, 7)
+      e:SetColorTexture(unpack(line))
+      if i == 1 then e:SetPoint("TOPLEFT", bg); e:SetPoint("TOPRIGHT", bg); e:SetHeight(thick)
+      elseif i == 2 then e:SetPoint("BOTTOMLEFT", bg); e:SetPoint("BOTTOMRIGHT", bg); e:SetHeight(thick)
+      elseif i == 3 then e:SetPoint("TOPLEFT", bg); e:SetPoint("BOTTOMLEFT", bg); e:SetWidth(thick)
+      else e:SetPoint("TOPRIGHT", bg); e:SetPoint("BOTTOMRIGHT", bg); e:SetWidth(thick) end
+    end
+    return bg
+  end
+  local tabs = {}
+  local function paintTabs()
+    for tab, bg in pairs(tabs) do
+      local on = tab.LeftActive and tab.LeftActive:IsShown()
+      bg:SetColorTexture(unpack(on and GOLD or DARK))
+    end
+  end
+  local function paint(f, header)
+    if done[f] then return end
+    done[f] = true
+    local kind = f:GetObjectType()
+    if kind == "Button" and f.Left and f.Right and (f.Middle or f.Center) then
+      for _, k in ipairs({"Left", "Middle", "Center", "Right", "LeftActive", "MiddleActive", "RightActive"}) do hide(f[k]) end
+      if f.LeftActive then
+        tabs[f] = fill(f, DARK, TRIM, 1, 3, -2, -3, 2)
+      else
+        local bg = fill(f, header and DARK or BLUE, header and STEEL or TRIM, 1, 0, header and 0 or -1, 0, header and 0 or 1)
+        if not header then
+          f:HookScript("OnEnter", function() bg:SetColorTexture(.075, .38, .65, 1) end)
+          f:HookScript("OnLeave", function() bg:SetColorTexture(unpack(BLUE)) end)
+        end
+      end
+    elseif kind == "EditBox" and f.Left and f.Right then
+      hide(f.Left); hide(f.Middle); hide(f.Right)
+      fill(f, {.01, .02, .035, 1}, STEEL, 1, -5, 0, 0, 0)
+    elseif f.NineSlice and f ~= AuctionHouseFrame then
+      hide(f.NineSlice); hide(f.Bg); hide(f.Background)
+      fill(f, PANEL, STEEL)
+    elseif f.NormalTexture and f.SelectedTexture and f.HighlightTexture then
+      -- The category list down the left side.
+      f.NormalTexture:SetDesaturated(true); f.NormalTexture:SetVertexColor(.25, .5, .85)
+      f.SelectedTexture:SetDesaturated(true); f.SelectedTexture:SetVertexColor(1, .79, .36)
+    end
+  end
+  local function walk(f, depth, header)
+    paint(f, header)
+    if depth > 7 then return end
+    for _, child in ipairs({f:GetChildren()}) do
+      if child ~= f.NineSlice and not (child.IsForbidden and child:IsForbidden()) then
+        walk(child, depth + 1, header or child == f.HeaderContainer)
+      end
+    end
+  end
+  local function dress()
+    local a = AuctionHouseFrame
+    if not a or not a:IsShown() or not GHN:AlertOption("auctionSkin") then return end
+    if not done[a] then
+      done[a] = true
+      hide(a.NineSlice); hide(a.Bg); hide(a.TopTileStreaks); hide(a.PortraitContainer); hide(a.portrait)
+      fill(a, NAVY, TRIM, 2)
+      if a.MoneyFrameBorder then for _, r in ipairs({a.MoneyFrameBorder:GetRegions()}) do hide(r) end end
+      local title = a.TitleContainer and a.TitleContainer.TitleText
+      if title then title:SetTextColor(1, .79, .36) end
+    end
+    walk(a, 0)
+    paintTabs()
+  end
+  local ev = CreateFrame("Frame")
+  pcall(ev.RegisterEvent, ev, "AUCTION_HOUSE_SHOW")
+  local since = 0
+  ev:SetScript("OnEvent", function() C_Timer.After(0, function() GHN:Safe("Auction house look", dress) end) end)
+  -- Lists make their rows as you scroll, so look again now and then.
+  ev:SetScript("OnUpdate", function(_, el)
+    since = since + (el or 0)
+    if since < 0.4 then return end
+    since = 0
+    if AuctionHouseFrame and AuctionHouseFrame:IsShown() then GHN:Safe("Auction house look", dress) end
+  end)
+end
