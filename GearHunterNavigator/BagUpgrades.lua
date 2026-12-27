@@ -3345,6 +3345,7 @@ do
           for tab, q in pairs(ppages) do
             local on = tab.LeftActive and tab.LeftActive:IsShown()
             q.bg:SetColorTexture(unpack(on and BLUE or DARK)); q.halo:SetShown(on == true)
+            if tab.Text then tab.Text:SetWidth(tab:GetWidth() - 4) end -- the whole word at any size
           end
         end)
       end
