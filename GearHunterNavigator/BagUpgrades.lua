@@ -2052,7 +2052,7 @@ do
       local d = CreateFrame("Frame", nil, over)
       d:SetFrameLevel(over:GetFrameLevel() + 4); d:EnableMouse(true); d:RegisterForDrag("LeftButton")
       d:SetPoint("TOPLEFT", a, "TOPLEFT", l, t); d:SetHeight(h)
-      if r then d:SetPoint("RIGHT", a, "RIGHT", r, 0) else d:SetWidth(w) end
+      if r then d:SetPoint("TOPRIGHT", a, "TOPRIGHT", r, t) else d:SetWidth(w) end
       d:SetScript("OnDragStart", function() if o.can and not o.can() then return end moving = true; a:StartMoving() end)
       local function drop()
         if not moving then return end
@@ -2072,6 +2072,7 @@ do
     end
     handle(0, 12, nil, o.top or 40, o.right or -44) -- along the top
     if not o.inline then handle(0, -28, 164, 34) end -- and the name
+    if o.crown then handle(0, 12 + o.crown, nil, o.crown, 0) end -- and whatever stands on top
     place()
     local function size(v) if o.can and not o.can() then return end GHN.db[o.key .. "Scale"] = v; a:SetScale(v); place(); if o.resized then o.resized() end end
     grip:SetScript("OnMouseDown", function(self, b)
@@ -2927,7 +2928,7 @@ do
         for _, x in ipairs({a:GetRegions()}) do if x:IsObjectType("Texture") then hide(x) end end
         hide(a.NineSlice); if a.Emblem then hide(a.Emblem.Left); hide(a.Emblem.Right) end
         fill(a, NAVY, TRIM, 2)
-        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34,
+        GW = window(a, {key = "guildBank", scale = 1, wide = 660, inline = true, plain = true, top = 34, crown = 84,
           tall = function() return a:GetHeight() + 58 end,
           home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, a) end end})
         a:SetScale(tonumber(GHN.db.guildBankScale) or 1)
