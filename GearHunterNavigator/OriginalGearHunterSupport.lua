@@ -8,6 +8,11 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.8.5",title="World map",items={
+        "The world map and quest log have the Gear Hunter look, with the frame, the glow and scenes that change as you go.",
+        "Drag the top to move it. It remembers the spot.",
+        "Priest scenes glow purple."},
+        how="Press M. Turn it off in /ghsettings."},
     {version="0.8.4",title="One big bag",items={
         "Your Combined Backpack has the Gear Hunter look and sorts itself into gear, crafting, quest items, junk and more.",
         "Drag the top to move it and the bottom right corner to resize it.",

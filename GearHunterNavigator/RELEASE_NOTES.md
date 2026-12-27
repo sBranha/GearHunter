@@ -1,3 +1,9 @@
+# Gear Hunter Navigator v0.8.5
+
+- The world map and quest log have the Gear Hunter look: the ornate frame, the soft glow and a scene that changes as you go. Drag the top to move it, and it remembers the spot.
+- The map, its pins and your quests work the way they always did. Turn the look off in /ghsettings.
+- Priest scenes glow purple.
+
 # Gear Hunter Navigator v0.8.4
 
 - One big bag: the Combined Backpack gets the Gear Hunter look and sorts itself into sections: open or use, gear, potions and food, crafting, quest items, junk and free space. When your reagent bag is open, its items join the crafting section.

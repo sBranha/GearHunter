@@ -1868,9 +1868,9 @@ do
     return bg
   end
   local ART = "Interface\\AddOns\\GearHunterNavigator\\Art\\OriginalGearHunter\\Frames\\"
-  -- Priest white looked harsh around a window, so it glows orange.
+  -- Priest white looked harsh around a window, so it glows purple.
   local function glowColor(class)
-    if class == "PRIEST" then return {r = 1, g = .49, b = .04} end
+    if class == "PRIEST" then return {r = .66, g = .28, b = 1} end
     return RAID_CLASS_COLORS and RAID_CLASS_COLORS[class or ""]
   end
   local function classColor()
@@ -1961,10 +1961,12 @@ do
     shade:SetColorTexture(1, 1, 1, 1)
     if shade.SetGradient and CreateColor then shade:SetGradient("VERTICAL", CreateColor(0, .01, .03, .1), CreateColor(0, .01, .03, .88)) else shade:SetColorTexture(0, .01, .03, .5) end
 
-    local over = CreateFrame("Frame", nil, a)
-    over:SetPoint("TOPLEFT", -17, 17); over:SetPoint("BOTTOMRIGHT", 17, -17)
-    over:SetFrameLevel(a:GetFrameLevel() + 400); over:EnableMouse(false)
-    local halo = glow(a, 80, 1)
+    -- The map draws into a picture of its own that cuts off whatever sticks
+    -- out, so its frame and glow hang on o.front and o.back instead.
+    local over = CreateFrame("Frame", nil, o.front or a)
+    over:SetPoint("TOPLEFT", a, "TOPLEFT", -17, 17); over:SetPoint("BOTTOMRIGHT", a, "BOTTOMRIGHT", 17, -17)
+    over:SetFrameLevel((o.front or a):GetFrameLevel() + 400); over:EnableMouse(false)
+    local halo = glow(o.back or a, 80, 1)
     local edge = over:CreateTexture(nil, "BORDER"); edge:SetAllPoints(); edge:SetTexture(ART .. "ReferenceOrnateBorder.tga")
 
     -- The name, with a light that runs across it.
@@ -2011,7 +2013,7 @@ do
     local moving, placing = false, false
     local function place()
       local x, y = GHN.db and GHN.db[KX], GHN.db and GHN.db[KY]
-      if placing or moving or type(x) ~= "number" or type(y) ~= "number" then return end
+      if placing or moving or (o.can and not o.can()) or type(x) ~= "number" or type(y) ~= "number" then return end
       placing = true
       a:ClearAllPoints(); a:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / a:GetScale(), y / a:GetScale())
       placing = false
@@ -2023,7 +2025,7 @@ do
       d:SetFrameLevel(over:GetFrameLevel() + 4); d:EnableMouse(true); d:RegisterForDrag("LeftButton")
       d:SetPoint("TOPLEFT", a, "TOPLEFT", l, t); d:SetHeight(h)
       if r then d:SetPoint("RIGHT", a, "RIGHT", r, 0) else d:SetWidth(w) end
-      d:SetScript("OnDragStart", function() moving = true; a:StartMoving() end)
+      d:SetScript("OnDragStart", function() if o.can and not o.can() then return end moving = true; a:StartMoving() end)
       local function drop()
         if not moving then return end
         a:StopMovingOrSizing(); a:SetUserPlaced(false); moving = false
@@ -2032,7 +2034,7 @@ do
       end
       d:SetScript("OnDragStop", drop); d:SetScript("OnHide", drop)
       d:SetScript("OnMouseUp", function(_, b)
-        if b == "RightButton" then
+        if b == "RightButton" and not (o.can and not o.can()) then
           GHN.db[KX], GHN.db[KY] = nil, nil
           o.home()
         end
@@ -2040,10 +2042,11 @@ do
       d:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine("Drag to move the window"); GameTooltip:AddLine("Right-click to put it back", 1, 1, 1); GameTooltip:Show() end)
       d:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
-    handle(0, 12, nil, 40, -44) -- along the top
+    handle(0, 12, nil, o.top or 40, o.right or -44) -- along the top
     handle(0, -28, 164, 34)     -- and the name
     place()
     local function size(v) GHN.db[o.key .. "Scale"] = v; a:SetScale(v); place(); if o.resized then o.resized() end end
+    if o.fixed then grip:Hide() end
     grip:SetScript("OnMouseDown", function(self, b)
       if b ~= "LeftButton" then return end
       self:SetScript("OnUpdate", function()
@@ -2405,5 +2408,58 @@ do
     local bev = CreateFrame("Frame")
     for _, e in ipairs({"BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED"}) do pcall(bev.RegisterEvent, bev, e) end
     bev:SetScript("OnEvent", function() dirty = true; C_Timer.After(1.2, function() dirty = true end) end)
+  end
+
+  -- ============================================================ world map ==
+  -- The map and quest log in the same clothes. Only paint around the edge and
+  -- the header: the map itself, its pins and your quests are untouched.
+  local m = WorldMapFrame
+  if m and m.BorderFrame and hooksecurefunc then
+    local MW, front, back
+    local function on() return GHN.db and GHN:AlertOption("mapLook") end
+    local function can() -- the game locks some windows in a fight
+      return not m.isMaximized and not (InCombatLockdown and InCombatLockdown() and m:IsProtected())
+    end
+    local function header()
+      if not MW or not on() then return end
+      local B = m.BorderFrame
+      hide(B.NineSlice); hide(B.PortraitContainer); hide(B.Bg); hide(B.TopTileStreaks); hide(B.InsetBorderTop)
+      if B.Tutorial then hide(B.Tutorial); B.Tutorial:EnableMouse(false) end
+      local title = B.TitleContainer and B.TitleContainer.TitleText
+      if title then title:SetTextColor(1, .79, .36) end
+      back:SetShown(not m.isMaximized)
+    end
+    local busy
+    local function nav() -- room for the name
+      if busy or not MW or not on() or not m.NavBar or not m.TitleCanvasSpacerFrame then return end
+      busy = true
+      m.NavBar:SetPoint("TOPLEFT", m.TitleCanvasSpacerFrame, "TOPLEFT", 186, -25)
+      busy = false
+    end
+    local function dressMap()
+      if not on() or not m:IsShown() then return end
+      if not MW then
+        if InCombatLockdown and InCombatLockdown() then return end -- next time
+        front, back = CreateFrame("Frame", nil, UIParent), CreateFrame("Frame", nil, UIParent)
+        front:SetAllPoints(m); back:SetAllPoints(m)
+        front:SetFrameStrata("HIGH"); front:SetFrameLevel(m.BorderFrame:GetFrameLevel() + 1)
+        back:SetFrameStrata("LOW"); back:SetFrameLevel(5)
+        front:EnableMouse(false); back:EnableMouse(false)
+        fill(m, NAVY, TRIM, 2)
+        MW = window(m, {key = "map", scale = 1, wide = 680, front = front, back = back, fixed = true, top = 34, right = -70, can = can,
+          home = function() if UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, m) end end})
+        if m.NavBar then hooksecurefunc(m.NavBar, "SetPoint", nav) end
+        -- Let the scene show through behind the quest list.
+        local q = QuestMapFrame and QuestMapFrame.QuestsFrame
+        local bg = q and ((q.ScrollFrame and q.ScrollFrame.Background) or q.Background)
+        if bg and bg.SetAlpha then bg:SetAlpha(.4) end
+        MW.paintScene()
+      end
+      front:Show(); header(); nav(); MW.place()
+    end
+    local function go() GHN:Safe("World map look", dressMap) end
+    m:HookScript("OnShow", go)
+    m:HookScript("OnHide", function() if front then front:Hide(); back:Hide() end end)
+    for _, k in ipairs({"SynchronizeDisplayState", "Minimize", "Maximize"}) do if type(m[k]) == "function" then hooksecurefunc(m, k, go) end end
   end
 end
