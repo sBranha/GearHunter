@@ -2953,10 +2953,22 @@ do
           local made, me = pcall(CreateFrame, "DressUpModel", "GearHunterTabardModel", a)
           if made and me and me.TryOn then
             me:SetSize(210, 118); me:SetPoint("BOTTOM", a, "TOP", 0, 4); me:SetFrameLevel(a:GetFrameLevel() + 6)
+            -- The game has no thumbs-up move, so they wave: when you open the
+            -- bank, and again now and then.
+            function me:Wave() self.rest = nil; pcall(self.SetAnimation, self, 67) end
+            pcall(me.SetScript, me, "OnAnimFinished", function(self)
+              if self.rest then return end
+              self.rest = 8; pcall(self.SetAnimation, self, 0)
+            end)
+            me:SetScript("OnUpdate", function(self, dt)
+              if not self.rest then return end
+              self.rest = self.rest - (dt or 0)
+              if self.rest <= 0 then self:Wave() end
+            end)
             function me:Pose()
               pcall(self.SetSheathed, self, true, true) -- empty hands
               pcall(self.SetPortraitZoom, self, .5)
-              pcall(self.FreezeAnimation, self, 68, 0, 900) -- the cheer, held with the arms out
+              self:Wave()
             end
             me:SetScript("OnModelLoaded", function(self)
               if self.dressed then self:Pose(); return end
