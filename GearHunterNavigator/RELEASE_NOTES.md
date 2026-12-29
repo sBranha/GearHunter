@@ -1,3 +1,18 @@
+# Gear Hunter Navigator v0.8.7
+
+- Take Me There: pick an achievement on the Achievements page and it pins the closest thing you still need for it. Too far to fly? It pins the portal first, then the next step when you come out the other side.
+- Near Me: what you can still get in the zone you're in, closest first. If the zone is done, it shows the zones around it.
+- Achievements show their expansion, and you can pick just one. Each one shows where to go, and the ones you've earned are grayed out.
+- Your achievement list is saved, so it comes right up after a reload or a new login.
+- Finish a step of an achievement and the next closest one is pinned for you. Turn it off in /ghsettings.
+- A rare only borrows your arrow. When it's dead or gone, the pin or quest you were following comes back. A pin you set yourself is left alone.
+- Rares more than 500 yards away are still called out, but your arrow stays put. Fly closer and it switches over, or type /ghrare to go.
+- Fixed: a live rare could be called "down" because its marker went out for a moment, or because it was inside a building.
+- Big coordinates on the minimap. Turn them off in /ghsettings.
+- Chests that need a key or a trick, like the Decrepit Cache and the Rookery Cache, say how to open them when you hover over their map pin.
+- Hey, open this: packs that say "Collect" and a number, like the Hero Mistcrest packs, glow and move to the top of your bag.
+- Map spots cover treasures, rares and things you find in the world. Dungeon and PvP achievements say No Map Spot. The portal steps start from Stormwind, Orgrimmar or Silvermoon.
+
 # Gear Hunter Navigator v0.8.6
 
 - Your bank by expansion: a list under the bank and Warband bank shows how much you have from each expansion, across every tab. Click one to see just those things.

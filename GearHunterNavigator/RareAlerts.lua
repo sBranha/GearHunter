@@ -12,6 +12,10 @@ local ADDON, GHN = ...
 -- target or mouseover instead.
 
 local recent = {}     -- vignette key -> time announced
+local yards           -- distance on a map, defined below
+local farOff = {}     -- rares too far away to take the arrow: norm(name) -> true
+local FAR = 500       -- yards
+local lost = {}       -- rares given up on because their marker went out: norm(name) -> when
 GHN.liveDiscoveries = GHN.liveDiscoveries or {}  -- normalized name -> {time, mapID, x, y}
 
 local function plain(v)
@@ -55,7 +59,7 @@ local function announce(kind, name, mapID, x, y)
   local text = color .. (kind == "Rare" and "Rare up: " or "Treasure nearby: ") .. "|r" .. name .. where
   local opt = function(k) if GHN.AlertOption then return GHN:AlertOption(k) end return true end
   if DEFAULT_CHAT_FRAME and opt("alertChat") then
-    DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r " .. text .. (kind == "Rare" and "" or "  |cff9aa7b8(/ghrare to pin it)|r"))
+    DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r " .. text .. (kind == "Rare" and "" or ""))
   end
   if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo and opt("alertBanner") then
     pcall(RaidNotice_AddMessage, RaidWarningFrame, text, ChatTypeInfo["RAID_WARNING"])
@@ -73,18 +77,48 @@ function GHN:ReportLiveFind(kind, name, mapID, x, y)
   local now = GetTime and GetTime() or 0
   local key = kind .. ":" .. norm(name)
   GHN.liveDiscoveries[norm(name)] = {time = now, mapID = mapID, x = x, y = y, name = name, kind = kind}
-  if recent[key] and now - recent[key] <= 300 then return false end
+  local function distance()
+    local here = C_Map and plain(call(C_Map.GetBestMapForUnit, "player"))
+    local pos = here and here == mapID and call(C_Map.GetPlayerMapPosition, here, "player")
+    local px, py
+    if pos and pos.GetXY then px, py = pos:GetXY() end
+    return yards(mapID, plain(px), plain(py), x, y)
+  end
+  if recent[key] and now - recent[key] <= 300 then
+    -- It was too far to bother you with, and now you've come closer. Or its
+    -- marker went out (walls, another floor) and here it is again.
+    local back = lost[norm(name)]
+    if kind == "Rare" and (farOff[key] or back) and db.rareAutoPin ~= false and not self.autoPinned then
+      local d = distance()
+      if d and d <= FAR then
+        farOff[key] = nil; lost[norm(name)] = nil
+        if back and now - back > 15 then announce(kind, name, mapID, x, y) end
+        if InCombatLockdown and InCombatLockdown() then self.pendingAutoPin = {name = name, mapID = mapID, x = x, y = y}
+        elseif self.PlaceMapPin then self:PinRare(name, mapID, x, y) end
+      end
+    end
+    return false
+  end
   recent[key] = now
   GHN.lastLiveDiscovery = {kind = kind, name = name, mapID = mapID, x = x, y = y}
+  if kind == "Rare" then GHN.lastLiveRare = {kind = kind, name = name, mapID = mapID, x = x, y = y, time = now} end
   announce(kind, name, mapID, x, y)
+  farOff[key] = nil; lost[norm(name)] = nil
+  local d = kind == "Rare" and db.rareAutoPin ~= false and distance()
+  if d and d > FAR then
+    farOff[key] = true
+    if DEFAULT_CHAT_FRAME and (not GHN.AlertOption or GHN:AlertOption("alertChat")) then
+      DEFAULT_CHAT_FRAME:AddMessage(("|cffd6bb78Navigator|r It's far off (%d yards), so your arrow stays put. |cff9aa7b8/ghrare to go there.|r"):format(d))
+    end
+    return true
+  end
   -- Rares get the map pin and arrow straight away (treasures don't,
   -- so a chest never steals the pin from a rare). /ghrare re-pins.
   if kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and InCombatLockdown and InCombatLockdown() then
     -- Map pins can't be placed mid-fight; drop it as soon as combat ends.
     self.pendingAutoPin = {name = name, mapID = mapID, x = x, y = y}
   elseif kind == "Rare" and db.rareAutoPin ~= false and mapID and x and y and self.PlaceMapPin then
-    local ok = self:PlaceMapPin(mapID, x, y, name, false)
-    if ok then self:RememberAutoPin(name, mapID, x, y) end
+    local ok = self:PinRare(name, mapID, x, y)
     if ok and DEFAULT_CHAT_FRAME and (not GHN.AlertOption or GHN:AlertOption("alertChat")) then
       DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Map pin set on " .. name .. ". Follow the arrow.")
     end
@@ -101,15 +135,18 @@ function GHN:ScanLiveVignettes()
   local now = GetTime and GetTime() or 0
   local mapID = C_Map and call(C_Map.GetBestMapForUnit, "player")
   local changed = false
-  local present = {}
+  local present, dead = {}, {}
   for _, guid in ipairs(guids) do
     guid = plain(guid)
     local info = guid and call(C_VignetteInfo.GetVignetteInfo, guid)
     if type(info) == "table" then
       local kind = kindOf(info)
       local name = plain(info.name)
-      if kind and type(name) == "string" and name ~= "" then present[norm(name)] = true end
-      if kind and type(name) == "string" and name ~= "" and (kind == "Rare" or db.treasureAlerts) then
+      -- Somebody already killed it: no alert, and don't send you there.
+      local isDead = plain(info.isDead) == true
+      if isDead and type(name) == "string" then dead[norm(name)] = true end
+      if kind and not isDead and type(name) == "string" and name ~= "" then present[norm(name)] = true end
+      if kind and not isDead and type(name) == "string" and name ~= "" and (kind == "Rare" or db.treasureAlerts) then
         -- One alert per rare/treasure name: some rares move or respawn their
         -- minimap marker with a new GUID, which used to repeat the alert.
         local key = kind .. ":" .. norm(name)
@@ -127,7 +164,7 @@ function GHN:ScanLiveVignettes()
   -- Rares found by nameplate have no minimap marker: they count as present
   -- while a living one is still on screen, so their pin and LIVE label stay.
   if self.AddVisibleRareUnits then self:AddVisibleRareUnits(present) end
-  self:CheckAutoPinCleared(present)
+  self:CheckAutoPinCleared(present, dead)
   self:ExpireDeadLive(present)
 end
 
@@ -143,6 +180,59 @@ local function sameWaypoint(p)
   if wp.position.GetXY then wx, wy = wp.position:GetXY() end
   wx, wy = plain(wx), plain(wy)
   return type(wx) == "number" and math.abs(wx - p.pinX) < 0.002 and math.abs(wy - p.pinY) < 0.002
+end
+-- A rare borrows your arrow: what you were following is kept, and comes back
+-- when the rare is dead or gone.
+local function readPin()
+  local wp = C_Map and C_Map.GetUserWaypoint and call(C_Map.GetUserWaypoint)
+  if not wp or not wp.position then return nil end
+  local x, y = wp.position.x, wp.position.y
+  if wp.position.GetXY then x, y = wp.position:GetXY() end
+  x, y = plain(x), plain(y)
+  if type(x) ~= "number" or type(y) ~= "number" then return nil end
+  return {mapID = plain(wp.uiMapID), x = x, y = y}
+end
+-- Saved, so a reload in the middle doesn't leave your pin stuck on the rare.
+local function me() return (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?") end
+local function savePins()
+  if not GHN.db then return end
+  local p = GHN.autoPinned
+  GHN.db.rarePin = p and {who = me(), when = time and time() or 0, held = GHN.heldPin,
+    auto = {name = p.name, key = p.key, mapID = p.mapID, x = p.x, y = p.y, pinX = p.pinX, pinY = p.pinY, questID = p.questID}} or nil
+end
+function GHN:RestoreRarePin()
+  local s = self.db and self.db.rarePin
+  if type(s) ~= "table" or type(s.auto) ~= "table" or s.who ~= me() or self.autoPinned then return end
+  self.db.rarePin = nil
+  if not sameWaypoint(s.auto) then return end -- you've moved the pin since
+  self.autoPinned, self.heldPin = s.auto, s.held
+  savePins()
+end
+function GHN:PinRare(name, mapID, x, y)
+  -- One rare after another: keep the pin from before the first one.
+  if not (self.autoPinned and (sameWaypoint(self.autoPinned) or not readPin())) then
+    local quest = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and plain(call(C_SuperTrack.GetSuperTrackedQuestID))
+    if type(quest) ~= "number" or quest <= 0 then quest = nil end
+    local pin = readPin()
+    self.heldPin = (pin or quest) and {pin = pin, quest = quest} or nil
+  end
+  local ok, text = self:PlaceMapPin(mapID, x, y, name, false)
+  if ok then self:RememberAutoPin(name, mapID, x, y); savePins() end
+  return ok, text
+end
+function GHN:GiveBackPin()
+  local held = self.heldPin
+  self.heldPin = nil
+  if not held then return end
+  if held.pin and UiMapPoint and UiMapPoint.CreateFromCoordinates then
+    pcall(function() C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(held.pin.mapID, held.pin.x, held.pin.y)) end)
+    if not held.quest and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
+  end
+  if held.quest and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then pcall(C_SuperTrack.SetSuperTrackedQuestID, held.quest) end
+  if DEFAULT_CHAT_FRAME and (not GHN.AlertOption or GHN:AlertOption("alertChat")) then
+    DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r Back to " .. (held.quest and "your quest." or "the pin you were following."))
+  end
+  if self.ContinueTrip then self:ContinueTrip() end
 end
 function GHN:RememberAutoPin(name, mapID, x, y)
   local questID
@@ -164,31 +254,70 @@ function GHN:ClearAutoPin(reason)
   local p = self.autoPinned
   if not p then return end
   self.autoPinned = nil
+  if self.db then self.db.rarePin = nil end
   -- It's dead: drop the LIVE label straight away, whatever happens to the pin.
   self.liveDiscoveries[p.key] = nil
   if self.RefreshMapDiscoveryPins then self:RefreshMapDiscoveryPins() end
-  if not sameWaypoint(p) then return end  -- you set a different pin since; leave it
+  if readPin() and not sameWaypoint(p) then self.heldPin = nil; return end  -- you set a different pin since; leave it
   if C_Map and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
   if DEFAULT_CHAT_FRAME and (not GHN.AlertOption or GHN:AlertOption("alertChat")) then
     DEFAULT_CHAT_FRAME:AddMessage("|cffd6bb78Navigator|r " .. p.name .. " " .. reason .. " - map pin removed.")
   end
+  self:GiveBackPin()
 end
-function GHN:CheckAutoPinCleared(present)
+-- Right on top of it: 40 yards. A share of the map was too loose in big zones,
+-- and called rares dead that had only gone out of minimap range.
+function yards(mapID, px, py, x, y)
+  if type(px) ~= "number" or type(py) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then return nil end
+  local w, h
+  if C_Map and C_Map.GetMapWorldSize then
+    local ok, a, b = pcall(C_Map.GetMapWorldSize, mapID)
+    if ok then w, h = plain(a), plain(b) end
+  end
+  if type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then w, h = 6000, 4000 end
+  return (((px - x) * w) ^ 2 + ((py - y) * h) ^ 2) ^ .5
+end
+local function rightThere(mapID, px, py, x, y)
+  local d = yards(mapID, px, py, x, y)
+  return d ~= nil and d <= 40
+end
+function GHN:CheckAutoPinCleared(present, dead)
   local p = self.autoPinned
   if not p then return end
-  if p.questID and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
+  local fighting = InCombatLockdown and InCombatLockdown() -- pins wait until the fight is over
+  if dead and dead[p.key] or p.questID and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
     and call(C_QuestLog.IsQuestFlaggedCompleted, p.questID) == true then
-    self:ClearAutoPin("is down"); return
+    if not fighting then self:ClearAutoPin("is down") end
+    return
   end
-  if present and not present[p.key] then
-    local mapID = C_Map and call(C_Map.GetBestMapForUnit, "player")
-    local pos = mapID == p.mapID and call(C_Map.GetPlayerMapPosition, mapID, "player")
-    local px, py
-    if pos and pos.GetXY then px, py = pos:GetXY() end
-    px, py = plain(px), plain(py)
-    if type(px) == "number" and p.x and math.abs(px - p.x) < 0.03 and math.abs(py - p.y) < 0.03 then
-      self:ClearAutoPin("is down")
-    end
+  if not present then return end
+  local now = GetTime and GetTime() or 0
+  local mapID = C_Map and call(C_Map.GetBestMapForUnit, "player")
+  local pos = mapID == p.mapID and call(C_Map.GetPlayerMapPosition, mapID, "player")
+  local px, py
+  if pos and pos.GetXY then px, py = pos:GetXY() end
+  local d = yards(p.mapID, plain(px), plain(py), p.x, p.y)
+  if present[p.key] then
+    p.goneSince = nil
+    p.seenFrom = d or p.seenFrom -- how far away you could see it from
+    if d and d <= 40 then p.met = true end
+    return
+  end
+  p.goneSince = p.goneSince or now
+  -- Gone while you're on top of it, or closer than where you last saw it:
+  -- somebody killed it. Gone because you flew off: see below.
+  local closer = d and (d <= 40 or p.seenFrom and d < p.seenFrom - 15)
+  if not closer then p.closeSince = nil else p.closeSince = p.closeSince or now end
+  if fighting then return end
+  -- You're leaving it (well past where you last saw it, or in another zone):
+  -- ten seconds. Out of sight for no clear reason: thirty.
+  local leaving = not d or (p.seenFrom and d > p.seenFrom + 40)
+  if not leaving then p.leftSince = nil else p.leftSince = p.leftSince or now end
+  -- Up close with it and then it's gone: it died. Never saw it up close: it may
+  -- be inside or on another floor, so give it longer.
+  if (p.closeSince and now - p.closeSince >= (p.met and 3 or 15)) or (p.leftSince and now - p.leftSince >= 10) or now - p.goneSince >= 30 then
+    if not p.met then lost[p.key] = now end
+    self:ClearAutoPin("is gone")
   end
 end
 
@@ -199,14 +328,18 @@ function GHN:IsDiscoveryLive(record)
   return live ~= nil and (GetTime and GetTime() or 0) - live.time < 300
 end
 
+local back = CreateFrame("Frame")
+back:RegisterEvent("PLAYER_ENTERING_WORLD")
+back:SetScript("OnEvent", function()
+  if C_Timer and C_Timer.After then C_Timer.After(2, function() GHN:RestoreRarePin() end) end
+end)
 local regen = CreateFrame("Frame")
 regen:RegisterEvent("PLAYER_REGEN_ENABLED")
 regen:SetScript("OnEvent", function()
   local p = GHN.pendingAutoPin
   GHN.pendingAutoPin = nil
   if p and GHN.PlaceMapPin and GHN.liveDiscoveries[norm(p.name)] then
-    local ok = GHN:PlaceMapPin(p.mapID, p.x, p.y, p.name, false)
-    if ok then GHN:RememberAutoPin(p.name, p.mapID, p.x, p.y) end
+    GHN:PinRare(p.name, p.mapID, p.x, p.y)
   end
   GHN:ScanLiveVignettes()
 end)
@@ -256,7 +389,9 @@ SlashCmdList.GHRARE = function(msg)
     db.treasureAlerts = not db.treasureAlerts
     say("Treasure alerts " .. (db.treasureAlerts and "on." or "off."))
   else
-    local last = GHN.lastLiveDiscovery
+    -- A rare first, if one popped in the last five minutes; else the last find.
+    local rare = GHN.lastLiveRare
+    local last = rare and (GetTime and GetTime() or 0) - rare.time < 300 and rare or GHN.lastLiveDiscovery
     if not last then say("No rare or treasure spotted yet. Alerts are " .. (db.rareAlerts and "on." or "off (/ghrare on).")); return end
     local _, text = GHN:PlaceMapPin(last.mapID, last.x, last.y, last.name, false)
     say(text or "Couldn't place a pin.")
@@ -275,8 +410,7 @@ function GHN:ExpireDeadLive(present)
   px, py = plain(px), plain(py)
   local changed = false
   for key, live in pairs(self.liveDiscoveries) do
-    if not present[key] and live.mapID == mapID and type(px) == "number"
-      and live.x and math.abs(px - live.x) < 0.03 and math.abs(py - live.y) < 0.03 then
+    if not present[key] and live.mapID == mapID and rightThere(mapID, px, py, live.x, live.y) then
       self.liveDiscoveries[key] = nil
       changed = true
     end
@@ -391,3 +525,34 @@ np:SetScript("OnEvent", function(_, event, unit)
   elseif event == "PLAYER_SOFT_ENEMY_CHANGED" then unit = "softenemy" end
   pcall(checkUnit, unit)
 end)
+
+-- ------------------------------------------------------------ where am I --
+-- Your spot in big numbers on the minimap, in place of the game's tiny ones.
+if Minimap then
+  local box = CreateFrame("Frame", nil, Minimap)
+  box:SetSize(120, 22); box:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, 3); box:SetFrameLevel(Minimap:GetFrameLevel() + 20)
+  box:EnableMouse(false)
+  local back = box:CreateTexture(nil, "BACKGROUND")
+  back:SetAllPoints(); back:SetColorTexture(0, 0, 0, .5)
+  local text = box:CreateFontString(nil, "OVERLAY")
+  text:SetFont("Fonts\\FRIZQT__.TTF", 17, "OUTLINE"); text:SetPoint("CENTER"); text:SetTextColor(1, .85, .35)
+  back:Hide(); text:Hide()
+  local wait = 0
+  box:SetScript("OnUpdate", function(_, dt)
+    wait = wait + (dt or 0)
+    if wait < .2 then return end
+    wait = 0
+    local x, y
+    if GHN.db and GHN:AlertOption("bigCoords") then
+      local mapID = C_Map and plain(call(C_Map.GetBestMapForUnit, "player"))
+      local pos = mapID and call(C_Map.GetPlayerMapPosition, mapID, "player")
+      if pos and pos.GetXY then x, y = pos:GetXY() end
+      x, y = plain(x), plain(y)
+    end
+    local show = type(x) == "number" and type(y) == "number" and (x > 0 or y > 0)
+    if show then text:SetText(("%.1f, %.1f"):format(x * 100, y * 100)) end
+    text:SetShown(show); back:SetShown(show)
+    local theirs = MinimapCluster and MinimapCluster.MinimapContainer and MinimapCluster.MinimapContainer.PlayerCoords
+    if theirs and theirs.SetAlpha then theirs:SetAlpha(show and 0 or 1) end
+  end)
+end

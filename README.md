@@ -1,8 +1,8 @@
 # Gear Hunter Navigator
 
-**Current public addon: Gear Hunter Navigator v0.8.6**, a single World of Warcraft Retail addon combining the original Gear Hunter equipment tools, known MapHub discoveries, and Navigator’s guides.
+**Current public addon: Gear Hunter Navigator v0.8.7**, a single World of Warcraft Retail addon combining the original Gear Hunter equipment tools, known MapHub discoveries, and Navigator’s guides.
 
-**[Download Gear Hunter Navigator v0.8.6](https://github.com/sBranha/GearHunter/releases/download/navigator-v0.8.6/GearHunterNavigator-v0.8.6.zip)** · [Release notes](https://github.com/sBranha/GearHunter/releases/tag/navigator-v0.8.6) · [Official website](https://gearhunter.net/)
+**[Download Gear Hunter Navigator v0.8.7](https://github.com/sBranha/GearHunter/releases/download/navigator-v0.8.7/GearHunterNavigator-v0.8.7.zip)** · [Release notes](https://github.com/sBranha/GearHunter/releases/tag/navigator-v0.8.7) · [Official website](https://gearhunter.net/)
 
 ## Included features
 
@@ -12,6 +12,7 @@
 - Searchable Mount Journal, mount guides, collected mounts and toys.
 - Rare and treasure spawn points for every expansion (about 4,900 rares and 4,460 treasures), plus world boss, secret, vendor and flight-path locations with custom map icons. Pins are known spawn points, not live detection.
 - Live rare and treasure alerts when one is up near you; /ghrare pins it.
+- Every achievement in the game by expansion, with what is left near you and Take Me There pins, portals included.
 - Quest "I'm stuck - show me where" map pins, mount location pins, weekly lockout tracking, and a Dungeons & Raids page with your lockouts.
 - Adventure Planner, Support Center, and ornate Midnight-style character interface.
 

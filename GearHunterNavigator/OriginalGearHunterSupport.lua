@@ -8,6 +8,15 @@ local COLORS={gold={1,0.82,0.34},blue={0.49,0.77,1},muted={0.73,0.83,0.94}}
 -- RELEASE NOTES MAINTENANCE: Every new release must have its own entry here,
 -- including what changed and instructions for using the newly added feature.
 GH.supportReleases={
+    {version="0.8.7",title="Achievements, take me there",items={
+        "Pick an achievement and hit Take Me There. It pins the closest thing you still need, and the portals on the way if it's far.",
+        "Near Me shows what you can still get where you are, closest first.",
+        "Achievements show their expansion and zone. Earned ones are grayed out, and the list is saved between logins.",
+        "Finish a step and the next closest one is pinned for you.",
+        "When a rare is dead or gone, your arrow goes back to what you were following. Far-off rares leave it alone.",
+        "Your coordinates are in big numbers on the minimap.",
+        "Hover over a locked chest's map pin to see how to open it."},
+        how="Type /ghnav and click Achievements. The pins, alerts and coordinates are in /ghsettings."},
     {version="0.8.6",title="Banks, mailbox and minimap",items={
         "The guild bank has your guild's name in gold, who is online, your emblem, and your own character in the guild's tabard. Click them for a surprise.",
         "Open your bank and it shows any upgrade in it or the Warband bank that this character can wear. Take it out with one click.",

@@ -1690,6 +1690,8 @@ do
     -- From here on it's the wording, so these only work in English.
     local low = use:lower()
     if low:find("^use: open ") or low:find("^use: open%.") or low:find("^use: open the ") then return "open" end
+    -- Packs that hand you a currency: "Use: Collect 10 Hero Mistcrests."
+    if class ~= 12 and low:find("^use: collect %d") then return "open" end
     if low:find("knowledge") then
       if TREATISE[id] and C_QuestLog and plain(call(C_QuestLog.IsQuestFlaggedCompleted, TREATISE[id])) then return nil end
       local full, name = treesFull(text)
